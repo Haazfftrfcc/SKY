@@ -1,0 +1,3574 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+local GuiService = game:GetService("GuiService")
+local HttpService = game:GetService("HttpService")
+
+local player = Players.LocalPlayer
+local LocalPlayer = player
+local mouse = player:GetMouse()
+local camera = Workspace.CurrentCamera
+local Camera = camera
+local guiinset = GuiService:GetGuiInset()
+
+-- LinoriaLib 로드
+local repo = "https://raw.githubusercontent.com/mstudio45/LinoriaLib/refs/heads/main/"
+local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
+local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
+local SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
+
+local Options = Library.Options
+local Toggles = Library.Toggles
+
+-- 전역 상태 초기화
+_G.Features = _G.Features or {}
+_G.Features.QOL = _G.Features.QOL or {
+	MotionBlur          = false,
+	MotionBlurAmount    = 8,
+	MotionBlurAmplifier = 2,
+	SmoothGameplay      = false,
+	Shaders             = false,
+}
+_G.Features.WorldTextures = _G.Features.WorldTextures or {
+	Enabled  = false,
+	Selected = { all = true },
+	Color    = Color3.fromRGB(160, 160, 165),
+	Dark     = false,
+}
+_G.Features.SmoothTextures = _G.Features.SmoothTextures or {
+	Enabled = false,
+}
+_G.Features.TransparentTextures = _G.Features.TransparentTextures or {
+	Enabled      = false,
+	Transparency = 0.6,
+}
+_G.Features.Skybox = _G.Features.Skybox or {
+	Enabled         = false,
+	Preset          = "Night",
+	CustomId        = "",
+	CelestialBodies = true,
+	SunAngularSize  = 11,
+	MoonAngularSize = 11,
+}
+
+_G.Config = _G.Config or {
+	Box = {
+		MasterEnabled = false,
+		Enable = false,
+		OutlineColor = Color3.fromRGB(255, 255, 255),
+		OutlineColor2 = Color3.fromRGB(255, 255, 255),
+		FillColor = Color3.fromRGB(255, 255, 255),
+		Filled = { Enable = false, Transparency = 0.5 },
+		Healthbar = {
+			Enable = false,
+			Thickness = 4
+		},
+		HealthLerpColors = {
+			Color1 = Color3.fromRGB(255, 255, 255),
+			Color2 = Color3.fromRGB(255, 255, 255),
+			Color3 = Color3.fromRGB(255, 255, 255)
+		}
+	},
+	Filled = {
+		Enable = false,
+		Transparency = 0.7,
+		ColorStart = Color3.fromRGB(255, 255, 255),
+		ColorEnd = Color3.fromRGB(255, 255, 255),
+		Rotation = 0,
+		Animated = false,
+		Speed = 1,
+	},
+	Glow = {
+		Enable = false,
+		Transparency = 0.5,
+		ColorStart = Color3.fromRGB(255, 255, 255),
+		ColorEnd = Color3.fromRGB(255, 255, 255),
+		Rotation = 0,
+	},
+	TextESP = {
+		Names = false,
+		Distance = false,
+		Tools = false,
+		NameSize = 8,
+		DistanceSize = 8,
+		ToolsSize = 8,
+		NameColor = Color3.fromRGB(255, 255, 255),
+		NameColor2 = Color3.fromRGB(255, 255, 255),
+		DistanceColor = Color3.fromRGB(255, 255, 255),
+		DistanceColor2 = Color3.fromRGB(255, 255, 255),
+		ToolColor = Color3.fromRGB(255, 255, 255),
+		ToolColor2 = Color3.fromRGB(255, 255, 255)
+	},
+	Skeleton = {
+		Enable = false,
+		Color = Color3.fromRGB(255, 255, 255),
+		Color2 = Color3.fromRGB(255, 255, 255),
+		Thickness = 1
+	},
+	Tracers = {
+		Enable = false,
+		Color = Color3.fromRGB(255, 255, 255),
+		Color2 = Color3.fromRGB(255, 255, 255),
+		Thickness = 1,
+		FromBottom = true
+	},
+	Chams = {
+		Enable = false,
+		Color = Color3.fromRGB(255, 255, 255),
+		Color2 = Color3.fromRGB(255, 255, 255),
+		Transparency = 0
+	},
+	ESP = {
+		HighRefresh = true,
+		HealthLerpSpeed = 32,
+		TargetHz = 240,
+	}
+}
+_G.ESPObjects = _G.ESPObjects or {}
+
+local function qolLightingOverrideActive(ls, key)
+	if not ls or not ls.Enabled then
+		return false
+	end
+	local overrides = ls.Overrides
+	return type(overrides) == "table" and overrides[key] == true
+end
+
+local Window = Library:CreateWindow({
+	Title = "Sangwon.Win",
+	Center = true,
+	AutoShow = true,
+	TabPadding = 8,
+	MenuFadeTime = 0.2
+})
+
+local Tabs = {
+	Visuals       = Window:AddTab("Visuals"),
+	World         = Window:AddTab("World"),
+	["UI Settings"] = Window:AddTab("UI Settings"),
+}
+
+-- Visuals 탭 그룹박스
+local AutoEquipGroup = Tabs.Visuals:AddLeftGroupbox("Auto Equip")
+local HitboxGroup    = Tabs.Visuals:AddLeftGroupbox("Hitbox")
+local v67            = Tabs.Visuals:AddLeftGroupbox("esp")
+local CrosshairGroup = Tabs.Visuals:AddRightGroupbox("Crosshair")
+
+-- World 탭 그룹박스
+local weatherBox   = Tabs.World:AddLeftGroupbox("weather")
+local texturesBox  = Tabs.World:AddLeftGroupbox("textures")
+local qolBox       = Tabs.World:AddRightGroupbox("QOL")
+local skyboxBox    = Tabs.World:AddRightGroupbox("skybox")
+
+-- Linoria UI 상태
+local crosshairSettings = {
+	Enabled = true,
+	TouchPointMove = true,
+	CrosshairRainbow = true,
+	CrosshairColor = Color3.new(1, 1, 1),
+	TextRainbow = true,
+	TextColor = Color3.new(1, 1, 1),
+}
+
+local equipSettings = {
+	Mode = "Off", -- "Off" | "Knife" | "Revolver"
+}
+
+-- Hitbox 상태 변수
+local hitboxEnabled = false
+local hitboxSize = 8
+local showBox = true
+local originalData = {}
+
+-- Knife / Revolver 설정
+local KNIFE_CONFIG = {
+	NameKeywords = { "knife" },
+	CheckInterval = 0.25,
+	EquipCooldown = 0.4,
+	RemoteNames = { "RequestSlash", "RequestStab", "RequestThrow", "RequestFire" },
+}
+
+local REVOLVER_CONFIG = {
+	ToolName = "Revolver",
+	CheckInterval = 0.25,
+	EquipCooldown = 0.35,
+}
+
+local lastKnifeEquipTime = 0
+local lastRevolverEquipTime = 0
+
+local function hasKnifeRemote(tool)
+	for _, name in ipairs(KNIFE_CONFIG.RemoteNames) do
+		if tool:FindFirstChild(name) then
+			return true
+		end
+	end
+	return false
+end
+
+local function isKnifeTool(instance)
+	if not instance:IsA("Tool") then
+		return nil
+	end
+
+	local lowerName = string.lower(instance.Name)
+	for _, keyword in ipairs(KNIFE_CONFIG.NameKeywords) do
+		if string.find(lowerName, keyword, 1, true) then
+			return instance
+		end
+	end
+
+	if hasKnifeRemote(instance) and not string.find(lowerName, "revolver", 1, true) then
+		return instance
+	end
+
+	return nil
+end
+
+local function isRevolverTool(instance)
+	if not instance:IsA("Tool") then
+		return nil
+	end
+
+	if instance.Name == REVOLVER_CONFIG.ToolName or instance:FindFirstChild("RequestFire") then
+		return instance
+	end
+
+	return nil
+end
+
+local function findToolInBackpack(backpack, matcher)
+	for _, item in ipairs(backpack:GetChildren()) do
+		local tool = matcher(item)
+		if tool then
+			return tool
+		end
+	end
+	return nil
+end
+
+local function getEquippedTool(character, matcher)
+	for _, item in ipairs(character:GetChildren()) do
+		local tool = matcher(item)
+		if tool then
+			return tool
+		end
+	end
+	return nil
+end
+
+local function tryEquipByMode()
+	local mode = equipSettings.Mode
+	if mode ~= "Knife" and mode ~= "Revolver" then
+		return
+	end
+
+	local character = player.Character
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not character or not backpack then
+		return
+	end
+
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+
+	local matcher = (mode == "Knife") and isKnifeTool or isRevolverTool
+	local cooldown = (mode == "Knife") and KNIFE_CONFIG.EquipCooldown or REVOLVER_CONFIG.EquipCooldown
+	local lastTime = (mode == "Knife") and lastKnifeEquipTime or lastRevolverEquipTime
+
+	if getEquippedTool(character, matcher) then
+		return
+	end
+
+	local targetTool = findToolInBackpack(backpack, matcher)
+	if not targetTool then
+		return
+	end
+
+	local now = os.clock()
+	if now - lastTime < cooldown then
+		return
+	end
+
+	if mode == "Knife" then
+		lastKnifeEquipTime = now
+	else
+		lastRevolverEquipTime = now
+	end
+
+	humanoid:EquipTool(targetTool)
+end
+
+local function hookBackpack(backpack)
+	backpack.ChildAdded:Connect(function(child)
+		if isKnifeTool(child) or isRevolverTool(child) then
+			task.defer(tryEquipByMode)
+		end
+	end)
+end
+
+player.ChildAdded:Connect(function(child)
+	if child:IsA("Backpack") then
+		hookBackpack(child)
+		task.defer(tryEquipByMode)
+	end
+end)
+
+local existingBackpack = player:FindFirstChildOfClass("Backpack")
+if existingBackpack then
+	hookBackpack(existingBackpack)
+end
+
+player.CharacterAdded:Connect(function(character)
+	character:WaitForChild("Humanoid", 5)
+	task.defer(tryEquipByMode)
+end)
+
+task.spawn(function()
+	while true do
+		tryEquipByMode()
+		task.wait(math.min(KNIFE_CONFIG.CheckInterval, REVOLVER_CONFIG.CheckInterval))
+	end
+end)
+
+-- Hitbox 원래 파트 상태 복원
+local function restoreCharacter(character)
+	local saved = originalData[character]
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	if saved and hrp and hrp:IsA("BasePart") then
+		pcall(function()
+			hrp.Size = saved.Size
+			hrp.Transparency = saved.Transparency
+			hrp.Material = saved.Material
+			hrp.CanCollide = saved.CanCollide
+		end)
+	end
+	originalData[character] = nil
+end
+
+local function restoreAll()
+	for character in pairs(originalData) do
+		restoreCharacter(character)
+	end
+end
+
+local hitboxLoopConn = RunService.Heartbeat:Connect(function()
+	if not hitboxEnabled then
+		return
+	end
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			local char = plr.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+			if hrp and hrp:IsA("BasePart") and hum and hum.Health > 0 then
+				if not originalData[char] then
+					originalData[char] = {
+						Size = hrp.Size,
+						Transparency = hrp.Transparency,
+						Material = hrp.Material,
+						CanCollide = hrp.CanCollide,
+					}
+				end
+
+				pcall(function()
+					hrp.Size = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
+					hrp.CanCollide = false
+					if showBox then
+						hrp.Transparency = 0.7
+						hrp.Material = Enum.Material.Neon
+					else
+						hrp.Transparency = 1
+					end
+				end)
+			end
+		end
+	end
+end)
+
+for _, plr in ipairs(Players:GetPlayers()) do
+	if plr ~= LocalPlayer then
+		plr.CharacterRemoving:Connect(restoreCharacter)
+	end
+end
+
+Players.PlayerAdded:Connect(function(plr)
+	if plr ~= LocalPlayer then
+		plr.CharacterRemoving:Connect(restoreCharacter)
+	end
+end)
+
+-- ============================================================
+-- ESP (Visuals 탭)
+-- ============================================================
+local getAspectStretch = getgenv().GetAspectStretch
+local worldToEspScreen = getgenv().WorldToScreenEsp or getgenv().WorldToScreen
+local espScreenAnchor = getgenv().ScreenAnchor
+
+if not worldToEspScreen then
+	worldToEspScreen = function(worldPos, cam)
+		local c = cam or Workspace.CurrentCamera
+		if not c then
+			return Vector2.zero, false
+		end
+		local screenPos, onScreen = c:WorldToViewportPoint(worldPos)
+		return Vector2.new(screenPos.X, screenPos.Y), onScreen and screenPos.Z > 0
+	end
+end
+
+if not espScreenAnchor then
+	espScreenAnchor = function(xScale, yScale)
+		local c = Workspace.CurrentCamera
+		local vp = c and c.ViewportSize or Vector2.new(1280, 720)
+		return Vector2.new(vp.X * xScale, vp.Y * yScale)
+	end
+end
+
+local function getEspPlayerWeapon(plr)
+	local char = plr and plr.Character
+	if char then
+		for _, item in ipairs(char:GetChildren()) do
+			if item:IsA("Tool") then
+				return item.Name
+			end
+		end
+	end
+	return "None"
+end
+
+local ConfigBox = _G.Config.Box
+local ESPObjects = _G.ESPObjects
+
+local espgui = Instance.new("ScreenGui")
+espgui.Name = "ESP"
+espgui.DisplayOrder = 9e9
+espgui.ResetOnSpawn = false
+espgui.IgnoreGuiInset = true
+espgui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+pcall(function()
+	espgui.Parent = game:GetService("CoreGui")
+end)
+if not espgui.Parent then
+	espgui.Parent = player:WaitForChild("PlayerGui")
+end
+
+local function createEspSubGui(name)
+	local g = Instance.new("ScreenGui")
+	g.Name = name
+	g.DisplayOrder = 9e9
+	g.ResetOnSpawn = false
+	g.IgnoreGuiInset = true
+	g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	pcall(function()
+		g.Parent = game:GetService("CoreGui")
+	end)
+	if not g.Parent then
+		g.Parent = player:WaitForChild("PlayerGui")
+	end
+	return g
+end
+
+local r15bones = {
+	{"UpperTorso", "Head"},
+	{"UpperTorso", "LowerTorso"},
+	{"UpperTorso", "LeftUpperArm"},
+	{"LeftUpperArm", "LeftLowerArm"},
+	{"LeftLowerArm", "LeftHand"},
+	{"UpperTorso", "RightUpperArm"},
+	{"RightUpperArm", "RightLowerArm"},
+	{"RightLowerArm", "RightHand"},
+	{"LowerTorso", "LeftUpperLeg"},
+	{"LeftUpperLeg", "LeftLowerLeg"},
+	{"LeftLowerLeg", "LeftFoot"},
+	{"LowerTorso", "RightUpperLeg"},
+	{"RightUpperLeg", "RightLowerLeg"},
+	{"RightLowerLeg", "RightFoot"}
+}
+
+local r6bones = {
+	{"Torso", "Head"},
+	{"Torso", "Left Arm"},
+	{"Torso", "Right Arm"},
+	{"Torso", "Left Leg"},
+	{"Torso", "Right Leg"}
+}
+
+local fonts = {}
+local fontok = pcall(function()
+	local fontid = "esp_font.ttf"
+	if not isfile(fontid) then
+		writefile(fontid, game:HttpGet("https://github.com/i77lhm/storage/raw/refs/heads/main/fonts/smallest_pixel-7.ttf"))
+	end
+	if isfile("esp_font.font") then delfile("esp_font.font") end
+	local fontdata = {
+		name = "ESPFont",
+		faces = {{ name = "Regular", weight = 400, style = "normal", assetId = getcustomasset(fontid) }}
+	}
+	writefile("esp_font.font", HttpService:JSONEncode(fontdata))
+	fonts.main = Font.new(getcustomasset("esp_font.font"))
+end)
+
+if not fontok then
+	fonts.main = Font.fromEnum(Enum.Font.Code)
+end
+
+local tickval = 0
+
+local function lerpcolor(a, b, t)
+	return Color3.new(
+		a.R + (b.R - a.R) * t,
+		a.G + (b.G - a.G) * t,
+		a.B + (b.B - a.B) * t
+	)
+end
+
+local function ensureTextGradient(label, color1, color2)
+	if not label then return end
+	local grad = label:FindFirstChild("EspTextGradient")
+	if not grad then
+		grad = Instance.new("UIGradient")
+		grad.Name = "EspTextGradient"
+		grad.Rotation = 0
+		grad.Parent = label
+	end
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, color1),
+		ColorSequenceKeypoint.new(1, color2),
+	})
+	label.TextColor3 = Color3.fromRGB(255, 255, 255)
+end
+
+local function hpcolor(pct)
+	local hc = ConfigBox.HealthLerpColors or {
+		Color1 = Color3.fromRGB(0, 255, 0),
+		Color2 = Color3.fromRGB(255, 255, 0),
+		Color3 = Color3.fromRGB(255, 0, 0)
+	}
+	if pct > 0.5 then
+		return lerpcolor(hc.Color2, hc.Color1, (pct - 0.5) * 2)
+	else
+		return lerpcolor(hc.Color3, hc.Color2, pct * 2)
+	end
+end
+
+local function checkteammate(plr)
+	if not plr or plr == LocalPlayer then return true end
+	local myTeam = LocalPlayer:GetAttribute("TeamID")
+	local theirTeam = plr:GetAttribute("TeamID")
+	if myTeam ~= nil and theirTeam ~= nil then
+		return myTeam == theirTeam
+	end
+	return LocalPlayer.Team and plr.Team and LocalPlayer.Team == plr.Team
+end
+
+local function findBonePart(char, name)
+	local part = char:FindFirstChild(name)
+	if part and part:IsA("BasePart") then return part end
+	local aliases = {
+		["Left Arm"] = {"LeftArm", "LeftUpperArm"},
+		["Right Arm"] = {"RightArm", "RightUpperArm"},
+		["Left Leg"] = {"LeftLeg", "LeftUpperLeg"},
+		["Right Leg"] = {"RightLeg", "RightUpperLeg"},
+		["Torso"] = {"UpperTorso", "LowerTorso"},
+	}
+	for _, alt in ipairs(aliases[name] or {}) do
+		part = char:FindFirstChild(alt)
+		if part and part:IsA("BasePart") then return part end
+	end
+	return nil
+end
+
+local function espknock(plr)
+	local char = plr.Character
+	if not char then return false end
+	local bodyEffects = char:FindFirstChild("BodyEffects")
+	if bodyEffects then
+		local ko = bodyEffects:FindFirstChild("K.O") or bodyEffects:FindFirstChild("KO")
+		return ko and ko.Value
+	end
+	return false
+end
+
+local function dist2(plr)
+	local char = plr.Character
+	local myChar = LocalPlayer.Character
+	if char and myChar then
+		local root = char:FindFirstChild("HumanoidRootPart")
+		local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+		if root and myRoot then
+			return (root.Position - myRoot.Position).Magnitude
+		end
+	end
+	return math.huge
+end
+
+local function playerweap(plr)
+	return getEspPlayerWeapon(plr)
+end
+
+local function makelabel(parent)
+	local label = Instance.new("TextLabel")
+	label.Parent = parent
+	label.Size = UDim2.new(0, 200, 0, 20)
+	label.BackgroundTransparency = 1
+	label.TextColor3 = Color3.fromRGB(255, 255, 255)
+	label.TextStrokeTransparency = 0
+	label.TextScaled = false
+	label.TextSize = 6
+	label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	label.FontFace = fonts.main
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextYAlignment = Enum.TextYAlignment.Top
+	return label
+end
+
+local function CreateCham(char)
+	local highlight = Instance.new("Highlight")
+	highlight.Name = "ESPHighlight"
+	highlight.Adornee = char
+	highlight.FillColor = _G.Config.Chams.Color
+	highlight.OutlineColor = _G.Config.Chams.Color2 or _G.Config.Chams.Color
+	highlight.FillTransparency = _G.Config.Chams.Transparency
+	highlight.OutlineTransparency = math.clamp(_G.Config.Chams.Transparency, 0, 1)
+	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	highlight.Parent = char
+	return highlight
+end
+
+local function CreateBox(plr)
+	if ESPObjects[plr] then return end
+	local box = {}
+
+	box.box = {}
+	box.box.square = Drawing.new("Square")
+	box.box.inline = Drawing.new("Square")
+	box.box.outline = Drawing.new("Square")
+
+	box.filled = Instance.new("Frame")
+	box.filled.BackgroundColor3 = Color3.new(1, 1, 1)
+	box.filled.BackgroundTransparency = _G.Config.Filled.Transparency
+	box.filled.BorderSizePixel = 0
+	box.filled.Visible = false
+	box.filled.ZIndex = 2
+	box.filled.Parent = espgui
+
+	box.filled_gradient = Instance.new("UIGradient")
+	box.filled_gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, _G.Config.Filled.ColorStart),
+		ColorSequenceKeypoint.new(1, _G.Config.Filled.ColorEnd),
+	})
+	box.filled_gradient.Rotation = 0
+	box.filled_gradient.Parent = box.filled
+
+	box.glow = Instance.new("ImageLabel")
+	box.glow.Image = "rbxassetid://110204605000367"
+	box.glow.ScaleType = Enum.ScaleType.Slice
+	box.glow.SliceCenter = Rect.new(Vector2.new(21, 21), Vector2.new(79, 79))
+	box.glow.AutomaticSize = Enum.AutomaticSize.XY
+	box.glow.ImageTransparency = _G.Config.Glow.Transparency
+	box.glow.ResampleMode = Enum.ResamplerMode.Pixelated
+	box.glow.BackgroundTransparency = 1
+	box.glow.BorderSizePixel = 0
+	box.glow.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	box.glow.ZIndex = 1
+	box.glow.Visible = false
+	box.glow.Parent = espgui
+
+	box.glow_gradient = Instance.new("UIGradient")
+	box.glow_gradient.Rotation = _G.Config.Glow.Rotation
+	box.glow_gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, _G.Config.Glow.ColorStart),
+		ColorSequenceKeypoint.new(1, _G.Config.Glow.ColorEnd),
+	})
+	box.glow_gradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	box.glow_gradient.Parent = box.glow
+
+	local glowpadding = Instance.new("UIPadding")
+	glowpadding.PaddingTop    = UDim.new(0, 21)
+	glowpadding.PaddingBottom = UDim.new(0, 20)
+	glowpadding.PaddingLeft   = UDim.new(0, 21)
+	glowpadding.PaddingRight  = UDim.new(0, 20)
+	glowpadding.Parent = box.glow
+
+	box.bars = {}
+	box.bars.hp_bars = {}
+	box.bars.hp_outline = Drawing.new("Square")
+	box.bars.last_hp = 1
+
+	for i = 1, 50 do
+		box.bars.hp_bars[i] = Drawing.new("Line")
+	end
+
+	box.skeleton = {lines = {}, outlines = {}}
+	for i = 1, 15 do
+		local outline = Drawing.new("Line")
+		outline.Color = Color3.new(0, 0, 0)
+		outline.Thickness = 3
+		outline.Visible = false
+		box.skeleton.outlines[i] = outline
+
+		local line = Drawing.new("Line")
+		line.Color = Color3.new(1, 1, 1)
+		line.Thickness = 1
+		line.Visible = false
+		box.skeleton.lines[i] = line
+	end
+
+	local studsgui = createEspSubGui("ESP_Studs")
+	local namegui = createEspSubGui("ESP_Name")
+	local toolgui = createEspSubGui("ESP_Tool")
+
+	box.text = {}
+	box.text.studs = makelabel(studsgui)
+	box.text.tool = makelabel(toolgui)
+	box.text.name = makelabel(namegui)
+
+	box.Tracer = Drawing.new("Line")
+	box.Tracer.Visible = false
+	box.Tracer.Color = _G.Config.Tracers.Color or Color3.fromRGB(255, 255, 255)
+	box.Tracer.Thickness = _G.Config.Tracers.Thickness or 1
+
+	ESPObjects[plr] = box
+end
+
+local function RemoveBox(plr)
+	if ESPObjects[plr] then
+		local box = ESPObjects[plr]
+
+		if box.box then
+			box.box.square:Remove()
+			box.box.outline:Remove()
+			box.box.inline:Remove()
+		end
+
+		if box.filled then box.filled:Destroy() end
+		if box.glow then box.glow:Destroy() end
+
+		if box.text then
+			if box.text.studs and box.text.studs.Parent then box.text.studs.Parent:Destroy() end
+			if box.text.tool and box.text.tool.Parent then box.text.tool.Parent:Destroy() end
+			if box.text.name and box.text.name.Parent then box.text.name.Parent:Destroy() end
+		end
+
+		if box.bars then
+			box.bars.hp_outline:Remove()
+			for _, line in pairs(box.bars.hp_bars) do
+				line:Remove()
+			end
+		end
+
+		if box.skeleton then
+			for _, line in pairs(box.skeleton.lines) do
+				line:Remove()
+			end
+			for _, outline in pairs(box.skeleton.outlines) do
+				outline:Remove()
+			end
+		end
+
+		if box.Tracer then box.Tracer:Remove() end
+
+		if box.Cham then
+			box.Cham:Destroy()
+			box.Cham = nil
+		end
+
+		ESPObjects[plr] = nil
+	end
+end
+
+local function hideesp(plr)
+	if not ESPObjects[plr] then return end
+	local box = ESPObjects[plr]
+
+	if box.box then
+		box.box.square.Visible = false
+		box.box.outline.Visible = false
+		box.box.inline.Visible = false
+	end
+
+	if box.filled then box.filled.Visible = false end
+	if box.glow then box.glow.Visible = false end
+
+	if box.text then
+		box.text.studs.Visible = false
+		box.text.tool.Visible = false
+		box.text.name.Visible = false
+	end
+
+	if box.bars then
+		box.bars.hp_outline.Visible = false
+		for _, line in pairs(box.bars.hp_bars) do
+			line.Visible = false
+		end
+	end
+
+	if box.skeleton then
+		for _, line in pairs(box.skeleton.lines) do
+			line.Visible = false
+		end
+		for _, outline in pairs(box.skeleton.outlines) do
+			outline.Visible = false
+		end
+	end
+
+	if box.Tracer then box.Tracer.Visible = false end
+
+	if box.Cham then
+		box.Cham.Enabled = false
+	end
+end
+
+local function updatecham(plr, box, char)
+	if not _G.Config.Chams.Enable then
+		if box.Cham then
+			box.Cham.Enabled = false
+		end
+		return
+	end
+	if not box.Cham or not box.Cham.Parent then
+		box.Cham = CreateCham(char)
+	end
+	if box.Cham then
+		box.Cham.Enabled = true
+		box.Cham.FillColor = _G.Config.Chams.Color
+		box.Cham.OutlineColor = _G.Config.Chams.Color2 or _G.Config.Chams.Color
+		box.Cham.FillTransparency = _G.Config.Chams.Transparency
+		box.Cham.OutlineTransparency = math.clamp(_G.Config.Chams.Transparency, 0, 1)
+	end
+end
+
+local function drawskeleton(plr, box, char, hum, size, position)
+	if not _G.Config.Skeleton.Enable then
+		for _, line in pairs(box.skeleton.lines) do line.Visible = false end
+		for _, outline in pairs(box.skeleton.outlines) do outline.Visible = false end
+		return
+	end
+	local bones = (hum.RigType == Enum.HumanoidRigType.R15) and r15bones or r6bones
+	local skelColor = _G.Config.Skeleton.Color or Color3.fromRGB(255, 255, 255)
+	local skelColor2 = _G.Config.Skeleton.Color2 or skelColor
+	local skelThickness = _G.Config.Skeleton.Thickness or 1
+	for i = 1, 15 do
+		local boneset = bones[i]
+		local line = box.skeleton.lines[i]
+		local outline = box.skeleton.outlines[i]
+		if boneset then
+			local parta = findBonePart(char, boneset[1])
+			local partb = findBonePart(char, boneset[2])
+			if parta and partb then
+				local va, vaOk = worldToEspScreen(parta.Position)
+				local vb, vbOk = worldToEspScreen(partb.Position)
+				if vaOk and vbOk then
+					local pos2 = Vector2.new(va.X, va.Y)
+					local endpos = Vector2.new(vb.X, vb.Y)
+					local midX = (pos2.X + endpos.X) * 0.5
+					local lineColor = midX >= pos2.X and lerpcolor(skelColor, skelColor2, math.clamp((midX - pos2.X) / math.max(math.abs(endpos.X - pos2.X), 1), 0, 1)) or skelColor
+					outline.Visible = true
+					outline.From = pos2
+					outline.To = endpos
+					outline.Thickness = skelThickness + 2
+					outline.Color = Color3.new(0, 0, 0)
+					line.Visible = true
+					line.From = pos2
+					line.To = endpos
+					line.Color = lineColor
+					line.Thickness = skelThickness
+				else
+					line.Visible = false
+					outline.Visible = false
+				end
+			else
+				line.Visible = false
+				outline.Visible = false
+			end
+		else
+			line.Visible = false
+			outline.Visible = false
+		end
+	end
+end
+
+local function drawhealthbar(plr, box, hum, size, position, dt)
+	if not (ConfigBox.Healthbar and ConfigBox.Healthbar.Enable) then
+		box.bars.hp_outline.Visible = false
+		for _, line in pairs(box.bars.hp_bars) do line.Visible = false end
+		return
+	end
+	local target = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+	local last = box.bars.last_hp or target
+	local espCfg = _G.Config.ESP or {}
+	local lerpSpeed = espCfg.HealthLerpSpeed or 32
+	if espCfg.HighRefresh ~= false then
+		dt = dt or (1 / (espCfg.TargetHz or 240))
+		box.bars.last_hp = last + (target - last) * math.min(1, dt * lerpSpeed)
+	else
+		box.bars.last_hp = last + (target - last) * 0.05
+	end
+	local lerped = box.bars.last_hp
+	local h = math.ceil(size.Y * lerped)
+	local hpx = position.X - 5
+	local hpystart = position.Y + (size.Y - h)
+	box.bars.hp_outline.Visible = true
+	box.bars.hp_outline.Position = Vector2.new(hpx - 1, position.Y - 1)
+	box.bars.hp_outline.Size = Vector2.new(3, size.Y + 2)
+	box.bars.hp_outline.Color = Color3.new(0, 0, 0)
+	box.bars.hp_outline.Filled = false
+	local segments = math.max(math.min(math.floor(h / 2), 50), 10)
+	for i = 1, 50 do
+		local line = box.bars.hp_bars[i]
+		if i <= segments then
+			local segmentheight = h / segments
+			local yoffset = (i - 1) * segmentheight
+			local pospct = 1 - ((yoffset + (size.Y - h)) / math.max(size.Y, 1))
+			line.Visible = true
+			line.From = Vector2.new(hpx, hpystart + yoffset)
+			line.To = Vector2.new(hpx + 1, hpystart + yoffset)
+			line.Color = hpcolor(pospct)
+			line.Thickness = math.max(segmentheight, 1)
+		else
+			line.Visible = false
+		end
+	end
+end
+
+local function drawbox(plr, box, size, position)
+	if not (ConfigBox.MasterEnabled and ConfigBox.Enable) then
+		box.box.square.Visible = false
+		box.box.outline.Visible = false
+		box.box.inline.Visible = false
+		return
+	end
+	local w = math.max(math.floor(size.X), 4)
+	local h = math.max(math.floor(size.Y), 8)
+	size = Vector2.new(w, h)
+	position = Vector2.new(math.floor(position.X), math.floor(position.Y))
+
+	box.box.square.Visible = true
+	box.box.square.Position = position
+	box.box.square.Size = size
+	local boxColor2 = ConfigBox.OutlineColor2 or ConfigBox.OutlineColor
+
+	box.box.square.Color = lerpcolor(ConfigBox.OutlineColor, boxColor2, (math.sin(tickval * 3) + 1) / 2)
+	box.box.square.Thickness = 1.5
+	box.box.square.Filled = false
+
+	box.box.outline.Visible = true
+	box.box.outline.Position = position - Vector2.new(1, 1)
+	box.box.outline.Size = size + Vector2.new(2, 2)
+	box.box.outline.Color = Color3.new(0, 0, 0)
+	box.box.outline.Thickness = 1.5
+	box.box.outline.Filled = false
+
+	box.box.inline.Visible = true
+	box.box.inline.Position = position + Vector2.new(1, 1)
+	box.box.inline.Size = Vector2.new(math.max(w - 2, 2), math.max(h - 2, 4))
+	box.box.inline.Color = Color3.new(0, 0, 0)
+	box.box.inline.Thickness = 1.5
+	box.box.inline.Filled = false
+end
+
+local function drawfill(plr, box, size, position)
+	local cfg = _G.Config.Filled
+	if not cfg.Enable then
+		box.filled.Visible = false
+		return
+	end
+	box.filled.Visible = true
+	box.filled.BackgroundTransparency = cfg.Transparency
+	box.filled.Position = UDim2.fromOffset(position.X, position.Y)
+	box.filled.Size = UDim2.fromOffset(size.X, size.Y)
+	box.filled_gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, cfg.ColorStart),
+		ColorSequenceKeypoint.new(1, cfg.ColorEnd),
+	})
+	if cfg.Animated then
+		box.filled_gradient.Rotation = (math.sin(tickval * cfg.Speed) * 90) + cfg.Rotation
+	else
+		box.filled_gradient.Rotation = cfg.Rotation
+	end
+end
+
+local function drawglow(plr, box, size, position)
+	local cfg = _G.Config.Glow
+	if not cfg.Enable or not (ConfigBox.MasterEnabled and ConfigBox.Enable) then
+		box.glow.Visible = false
+		return
+	end
+	box.glow.Visible = true
+	box.glow.ImageTransparency = cfg.Transparency
+	box.glow.ImageColor3 = cfg.ColorStart
+	box.glow.Position = UDim2.fromOffset(position.X - 21, position.Y - 21)
+	box.glow.Size = UDim2.fromOffset(size.X + 42, size.Y + 42)
+	box.glow_gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, cfg.ColorStart),
+		ColorSequenceKeypoint.new(1, cfg.ColorEnd),
+	})
+	box.glow_gradient.Rotation = 0
+end
+
+local function drawtext(plr, box, size, position, distance)
+	local basey = position.Y - guiinset.Y
+	if _G.Config.TextESP and _G.Config.TextESP.Names then
+		box.text.name.Visible = true
+		box.text.name.Position = UDim2.new(0, position.X + (size.X / 2) - 100, 0, basey - 15)
+		box.text.name.Text = plr.Name
+		box.text.name.TextSize = _G.Config.TextESP.NameSize or 13
+		ensureTextGradient(box.text.name, _G.Config.TextESP.NameColor or Color3.fromRGB(255, 255, 255), _G.Config.TextESP.NameColor2 or _G.Config.TextESP.NameColor or Color3.fromRGB(255, 255, 255))
+		box.text.name.TextXAlignment = Enum.TextXAlignment.Center
+	else
+		box.text.name.Visible = false
+	end
+	if _G.Config.TextESP and _G.Config.TextESP.Tools then
+		box.text.tool.Visible = true
+		box.text.tool.Position = UDim2.new(0, position.X + size.X + 5, 0, basey)
+		box.text.tool.Text = playerweap(plr)
+		box.text.tool.TextSize = _G.Config.TextESP.ToolsSize or 11
+		ensureTextGradient(box.text.tool, _G.Config.TextESP.ToolColor or Color3.fromRGB(255, 255, 255), _G.Config.TextESP.ToolColor2 or _G.Config.TextESP.ToolColor or Color3.fromRGB(255, 255, 255))
+		box.text.tool.TextXAlignment = Enum.TextXAlignment.Left
+	else
+		box.text.tool.Visible = false
+	end
+	if _G.Config.TextESP and _G.Config.TextESP.Distance then
+		box.text.studs.Visible = true
+		box.text.studs.Position = UDim2.new(0, position.X + (size.X / 2) - 100, 0, basey + size.Y + 2)
+		box.text.studs.Text = string.format("%.0f studs", distance)
+		box.text.studs.TextSize = _G.Config.TextESP.DistanceSize or 11
+		ensureTextGradient(box.text.studs, _G.Config.TextESP.DistanceColor or Color3.fromRGB(255, 255, 255), _G.Config.TextESP.DistanceColor2 or _G.Config.TextESP.DistanceColor or Color3.fromRGB(255, 255, 255))
+		box.text.studs.TextXAlignment = Enum.TextXAlignment.Center
+	else
+		box.text.studs.Visible = false
+	end
+end
+
+local function drawtracers(plr, box, root)
+	if not (_G.Config.Tracers and _G.Config.Tracers.Enable) then
+		box.Tracer.Visible = false
+		return
+	end
+	local pos, vis = worldToEspScreen(root.Position)
+	if vis then
+		box.Tracer.Visible = true
+		box.Tracer.To = Vector2.new(pos.X, pos.Y)
+		box.Tracer.From = (_G.Config.Tracers.FromBottom == nil or _G.Config.Tracers.FromBottom)
+			and espScreenAnchor(0.5, 1)
+			or espScreenAnchor(0.5, 0.5)
+		box.Tracer.Color = lerpcolor(_G.Config.Tracers.Color or Color3.fromRGB(255, 255, 255), _G.Config.Tracers.Color2 or _G.Config.Tracers.Color or Color3.fromRGB(255, 255, 255), 0.5)
+		box.Tracer.Thickness = _G.Config.Tracers.Thickness or 1
+	else
+		box.Tracer.Visible = false
+	end
+end
+
+local function getHitboxBounds(char)
+	local cam = Workspace.CurrentCamera
+	if not cam or not char then
+		return nil, nil
+	end
+
+	local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+	local found = false
+
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") and part.Transparency < 1 and part.Size.Magnitude > 0 then
+			local cframe = part.CFrame
+			local size = part.Size
+			local corners = {
+				cframe * Vector3.new(-size.X / 2, -size.Y / 2, -size.Z / 2),
+				cframe * Vector3.new( size.X / 2, -size.Y / 2, -size.Z / 2),
+				cframe * Vector3.new(-size.X / 2,  size.Y / 2, -size.Z / 2),
+				cframe * Vector3.new( size.X / 2,  size.Y / 2, -size.Z / 2),
+				cframe * Vector3.new(-size.X / 2, -size.Y / 2,  size.Z / 2),
+				cframe * Vector3.new( size.X / 2, -size.Y / 2,  size.Z / 2),
+				cframe * Vector3.new(-size.X / 2,  size.Y / 2,  size.Z / 2),
+				cframe * Vector3.new( size.X / 2,  size.Y / 2,  size.Z / 2),
+			}
+
+			for _, corner in ipairs(corners) do
+				local screenPos, ok = worldToEspScreen(corner, cam)
+				if ok then
+					found = true
+					minX = math.min(minX, screenPos.X)
+					minY = math.min(minY, screenPos.Y)
+					maxX = math.max(maxX, screenPos.X)
+					maxY = math.max(maxY, screenPos.Y)
+				end
+			end
+		end
+	end
+
+	if not found then
+		return nil, nil
+	end
+
+	return Vector2.new(math.max(maxX - minX, 4), math.max(maxY - minY, 8)), Vector2.new(minX, minY)
+end
+
+local function updateesp(plr, dt)
+	if not plr or not ESPObjects[plr] then return end
+
+	if not ConfigBox.MasterEnabled then
+		hideesp(plr)
+		return
+	end
+
+	if plr == LocalPlayer or checkteammate(plr) then
+		hideesp(plr)
+		return
+	end
+
+	local char = plr.Character
+	if not char or espknock(plr) then
+		hideesp(plr)
+		return
+	end
+
+	local root = char:FindFirstChild("HumanoidRootPart")
+	local hum = char:FindFirstChildWhichIsA("Humanoid")
+
+	if not root or not hum then
+		hideesp(plr)
+		return
+	end
+
+	local hrp2d, hrpOk = worldToEspScreen(root.Position)
+	if not hrpOk then
+		hideesp(plr)
+		return
+	end
+
+	local distance = dist2(plr)
+	local boundsSize, boundsPosition = getHitboxBounds(char)
+
+	local size, position
+	if boundsSize and boundsPosition then
+		size = Vector2.new(math.max(math.floor(boundsSize.X), 4), math.max(math.floor(boundsSize.Y), 8))
+		position = Vector2.new(math.floor(boundsPosition.X), math.floor(boundsPosition.Y))
+	else
+		local head = char:FindFirstChild("Head")
+		local topWorld = (head and head.Position + Vector3.new(0, 0.5, 0)) or (root.Position + Vector3.new(0, 3, 0))
+		local bottomWorld = root.Position - Vector3.new(0, 3, 0)
+		local top2d, topOk = worldToEspScreen(topWorld)
+		local bottom2d, bottomOk = worldToEspScreen(bottomWorld)
+
+		if not topOk or not bottomOk then
+			hideesp(plr)
+			return
+		end
+
+		local boxHeight = math.abs(bottom2d.Y - top2d.Y)
+		local boxWidth = math.max(boxHeight * 0.55, 8)
+		size = Vector2.new(math.max(math.floor(boxWidth), 4), math.max(math.floor(math.max(boxHeight, 10)), 8))
+		position = Vector2.new(math.floor(hrp2d.X - size.X / 2), math.floor(math.min(top2d.Y, bottom2d.Y)))
+	end
+
+	local box = ESPObjects[plr]
+	local cfg = _G.Config
+
+	drawfill(plr, box, size, position)
+	drawbox(plr, box, size, position)
+	drawglow(plr, box, size, position)
+	if cfg.Skeleton and cfg.Skeleton.Enable then
+		drawskeleton(plr, box, char, hum, size, position)
+	else
+		for _, line in pairs(box.skeleton.lines) do line.Visible = false end
+		for _, outline in pairs(box.skeleton.outlines) do outline.Visible = false end
+	end
+	drawhealthbar(plr, box, hum, size, position, dt)
+	drawtext(plr, box, size, position, distance)
+	if cfg.Tracers and cfg.Tracers.Enable then
+		drawtracers(plr, box, root)
+	elseif box.Tracer then
+		box.Tracer.Visible = false
+	end
+	if cfg.Chams and cfg.Chams.Enable then
+		updatecham(plr, box, char)
+	elseif box.Cham then
+		box.Cham.Enabled = false
+	end
+end
+
+local ESP_RENDER_BIND = "ESPUpdate"
+local _espMasterWasOn = false
+local espFallbackConn = nil
+
+local function stepEspUpdate(dt)
+	dt = dt or (1 / (_G.Config.ESP and _G.Config.ESP.TargetHz or 240))
+	local cam = Workspace.CurrentCamera
+	if cam then
+		Camera = cam
+	end
+	tickval = os.clock()
+
+	if not ConfigBox.MasterEnabled then
+		if _espMasterWasOn then
+			_espMasterWasOn = false
+			for plr in pairs(ESPObjects) do
+				hideesp(plr)
+			end
+		end
+		return
+	end
+	_espMasterWasOn = true
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			updateesp(plr, dt)
+		end
+	end
+end
+
+local espBindOk = pcall(function()
+	RunService:UnbindFromRenderStep(ESP_RENDER_BIND)
+	RunService:BindToRenderStep(ESP_RENDER_BIND, Enum.RenderPriority.Camera.Value + 1, stepEspUpdate)
+end)
+
+if not espBindOk then
+	espFallbackConn = RunService.RenderStepped:Connect(stepEspUpdate)
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do
+	if plr ~= LocalPlayer then
+		CreateBox(plr)
+	end
+end
+
+Players.PlayerAdded:Connect(function(plr)
+	if plr ~= LocalPlayer then
+		CreateBox(plr)
+	end
+end)
+
+Players.PlayerRemoving:Connect(RemoveBox)
+
+-- Visuals 탭 ESP 컨트롤
+v67:AddToggle("box_enabled", {
+	Text = "enable",
+	Default = ConfigBox.MasterEnabled or false,
+	Callback = function(Value)
+		ConfigBox.MasterEnabled = Value
+	end
+})
+
+local BoxDepBox = v67:AddDependencyBox()
+
+BoxDepBox:AddToggle("box_enabled2", {
+	Text = "boxes",
+	Default = ConfigBox.Enable or false,
+	Callback = function(Value)
+		ConfigBox.Enable = Value
+	end
+}):AddColorPicker("box_outline_color", {
+	Title = "box color 1",
+	Default = ConfigBox.OutlineColor or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		ConfigBox.OutlineColor = Value
+	end
+}):AddColorPicker("box_outline_color2", {
+	Title = "box color 2",
+	Default = ConfigBox.OutlineColor2 or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		ConfigBox.OutlineColor2 = Value
+	end
+})
+
+BoxDepBox:AddToggle("box_filled", {
+	Text = "box fill",
+	Default = _G.Config.Filled.Enable or false,
+	Callback = function(Value)
+		_G.Config.Filled.Enable = Value
+	end
+}):AddColorPicker("box_filled_color_start", {
+	Title = "fill color start",
+	Default = _G.Config.Filled.ColorStart or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.Filled.ColorStart = Value
+	end
+}):AddColorPicker("box_filled_color_end", {
+	Title = "fill color end",
+	Default = _G.Config.Filled.ColorEnd or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.Filled.ColorEnd = Value
+	end
+})
+
+BoxDepBox:AddToggle("box_filled_animated", {
+	Text = "fill rotation",
+	Default = _G.Config.Filled.Animated or false,
+	Callback = function(Value)
+		_G.Config.Filled.Animated = Value
+	end
+})
+
+BoxDepBox:AddToggle("box_glow", {
+	Text = "box glow",
+	Default = _G.Config.Glow.Enable or false,
+	Callback = function(Value)
+		_G.Config.Glow.Enable = Value
+	end
+}):AddColorPicker("box_glow_color_start", {
+	Title = "glow color start",
+	Default = _G.Config.Glow.ColorStart or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.Glow.ColorStart = Value
+	end
+}):AddColorPicker("box_glow_color_end", {
+	Title = "glow color end",
+	Default = _G.Config.Glow.ColorEnd or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.Glow.ColorEnd = Value
+	end
+})
+
+BoxDepBox:AddToggle("healthbar", {
+	Text = "healthbar",
+	Default = (ConfigBox.Healthbar and ConfigBox.Healthbar.Enable) or false,
+	Callback = function(Value)
+		if not ConfigBox.Healthbar then
+			ConfigBox.Healthbar = { Enable = false, Thickness = 4 }
+		end
+		ConfigBox.Healthbar.Enable = Value
+	end
+}):AddColorPicker("ColorPicker121212", {
+	Default = (ConfigBox.HealthLerpColors and ConfigBox.HealthLerpColors.Color1) or Color3.fromRGB(255, 255, 255),
+	Title = "high health",
+	Transparency = 0,
+	Callback = function(Value)
+		if not ConfigBox.HealthLerpColors then
+			ConfigBox.HealthLerpColors = {
+				Color1 = Color3.fromRGB(255, 255, 255),
+				Color2 = Color3.fromRGB(255, 255, 255),
+				Color3 = Color3.fromRGB(255, 255, 255)
+			}
+		end
+		ConfigBox.HealthLerpColors.Color1 = Value
+	end
+}):AddColorPicker("ColorPicker21", {
+	Default = (ConfigBox.HealthLerpColors and ConfigBox.HealthLerpColors.Color2) or Color3.fromRGB(255, 255, 255),
+	Title = "mid health",
+	Transparency = 0,
+	Callback = function(Value)
+		if not ConfigBox.HealthLerpColors then
+			ConfigBox.HealthLerpColors = {
+				Color1 = Color3.fromRGB(255, 255, 255),
+				Color2 = Color3.fromRGB(255, 255, 255),
+				Color3 = Color3.fromRGB(255, 255, 255)
+			}
+		end
+		ConfigBox.HealthLerpColors.Color2 = Value
+	end
+}):AddColorPicker("ColorPicker45", {
+	Default = (ConfigBox.HealthLerpColors and ConfigBox.HealthLerpColors.Color3) or Color3.fromRGB(255, 255, 255),
+	Title = "low health",
+	Transparency = 0,
+	Callback = function(Value)
+		if not ConfigBox.HealthLerpColors then
+			ConfigBox.HealthLerpColors = {
+				Color1 = Color3.fromRGB(255, 255, 255),
+				Color2 = Color3.fromRGB(255, 255, 255),
+				Color3 = Color3.fromRGB(255, 255, 255)
+			}
+		end
+		ConfigBox.HealthLerpColors.Color3 = Value
+	end
+})
+
+v67:AddToggle("textesp", {
+	Text = "names",
+	Default = _G.Config.TextESP.Names or false,
+	Callback = function(Value)
+		_G.Config.TextESP.Names = Value
+	end
+}):AddColorPicker("name_color", {
+	Title = "name color 1",
+	Default = _G.Config.TextESP.NameColor or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.TextESP.NameColor = Value
+	end
+}):AddColorPicker("name_color2", {
+	Title = "name color 2",
+	Default = _G.Config.TextESP.NameColor2 or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.TextESP.NameColor2 = Value
+	end
+})
+
+v67:AddToggle("textesp_distance", {
+	Text = "distance",
+	Default = _G.Config.TextESP.Distance or false,
+	Callback = function(Value)
+		_G.Config.TextESP.Distance = Value
+	end
+}):AddColorPicker("distance_color", {
+	Title = "distance color 1",
+	Default = _G.Config.TextESP.DistanceColor or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.TextESP.DistanceColor = Value
+	end
+}):AddColorPicker("distance_color2", {
+	Title = "distance color 2",
+	Default = _G.Config.TextESP.DistanceColor2 or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.TextESP.DistanceColor2 = Value
+	end
+})
+
+v67:AddToggle("textesp_tools", {
+	Text = "tools",
+	Default = _G.Config.TextESP.Tools or false,
+	Callback = function(Value)
+		_G.Config.TextESP.Tools = Value
+	end
+}):AddColorPicker("tool_color", {
+	Title = "tool color 1",
+	Default = _G.Config.TextESP.ToolColor or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.TextESP.ToolColor = Value
+	end
+}):AddColorPicker("tool_color2", {
+	Title = "tool color 2",
+	Default = _G.Config.TextESP.ToolColor2 or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.TextESP.ToolColor2 = Value
+	end
+})
+
+v67:AddToggle("skeleton", {
+	Text = "skeleton",
+	Default = _G.Config.Skeleton.Enable or false,
+	Callback = function(Value)
+		_G.Config.Skeleton.Enable = Value
+	end
+}):AddColorPicker("skeleton_color", {
+	Title = "skeleton color 1",
+	Default = _G.Config.Skeleton.Color or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.Skeleton.Color = Value
+	end
+}):AddColorPicker("skeleton_color2", {
+	Title = "skeleton color 2",
+	Default = _G.Config.Skeleton.Color2 or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.Skeleton.Color2 = Value
+	end
+})
+
+v67:AddToggle("tracers", {
+	Text = "tracers",
+	Default = _G.Config.Tracers.Enable or false,
+	Callback = function(Value)
+		_G.Config.Tracers.Enable = Value
+	end
+}):AddColorPicker("tracers_color", {
+	Title = "tracer color 1",
+	Default = _G.Config.Tracers.Color or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.Tracers.Color = Value
+	end
+}):AddColorPicker("tracers_color2", {
+	Title = "tracer color 2",
+	Default = _G.Config.Tracers.Color2 or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.Tracers.Color2 = Value
+	end
+})
+
+v67:AddToggle("chams", {
+	Text = "chams",
+	Default = _G.Config.Chams.Enable or false,
+	Callback = function(Value)
+		_G.Config.Chams.Enable = Value
+	end
+}):AddColorPicker("chams_color", {
+	Title = "chams color 1",
+	Default = _G.Config.Chams.Color or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.Chams.Color = Value
+	end
+}):AddColorPicker("chams_color2", {
+	Title = "chams color 2",
+	Default = _G.Config.Chams.Color2 or Color3.fromRGB(255, 255, 255),
+	Transparency = false,
+	Callback = function(Value)
+		_G.Config.Chams.Color2 = Value
+	end
+})
+
+v67:AddSlider("box_filled_transparency", {
+	Text = "fill transparency",
+	Default = _G.Config.Filled.Transparency or 0.7,
+	Min = 0,
+	Max = 1,
+	Rounding = 2,
+	Compact = true,
+	Callback = function(Value)
+		_G.Config.Filled.Transparency = Value
+	end
+})
+
+v67:AddSlider("box_filled_rotation", {
+	Text = "fill rotation",
+	Default = _G.Config.Filled.Rotation or 0,
+	Min = 0,
+	Max = 360,
+	Rounding = 0,
+	Compact = true,
+	Callback = function(Value)
+		_G.Config.Filled.Rotation = Value
+	end
+})
+
+v67:AddSlider("box_filled_speed", {
+	Text = "fill speed",
+	Default = _G.Config.Filled.Speed or 1,
+	Min = 0.1,
+	Max = 10,
+	Rounding = 1,
+	Compact = true,
+	Callback = function(Value)
+		_G.Config.Filled.Speed = Value
+	end
+})
+
+v67:AddSlider("box_glow_transparency", {
+	Text = "glow transparency",
+	Default = _G.Config.Glow.Transparency or 0.80,
+	Min = 0,
+	Max = 1,
+	Rounding = 2,
+	Compact = true,
+	Callback = function(Value)
+		_G.Config.Glow.Transparency = Value
+	end
+})
+
+v67:AddSlider("box_glow_rotation", {
+	Text = "glow rotation",
+	Default = _G.Config.Glow.Rotation or 0,
+	Min = 0,
+	Max = 360,
+	Rounding = 0,
+	Compact = true,
+	Callback = function(Value)
+		_G.Config.Glow.Rotation = Value
+	end
+})
+
+v67:AddSlider("textesp_namesize", {
+	Text = "name size",
+	Default = _G.Config.TextESP.NameSize or 8,
+	Min = 8,
+	Max = 16,
+	Rounding = 1,
+	Compact = true,
+	Callback = function(Value)
+		_G.Config.TextESP.NameSize = Value
+	end
+})
+
+v67:AddSlider("textesp_distancesize", {
+	Text = "distance size",
+	Default = _G.Config.TextESP.DistanceSize or 8,
+	Min = 8,
+	Max = 14,
+	Rounding = 1,
+	Compact = true,
+	Callback = function(Value)
+		_G.Config.TextESP.DistanceSize = Value
+	end
+})
+
+v67:AddSlider("textesp_toolssize", {
+	Text = "tools size",
+	Default = _G.Config.TextESP.ToolsSize or 8,
+	Min = 8,
+	Max = 14,
+	Rounding = 1,
+	Compact = true,
+	Callback = function(Value)
+		_G.Config.TextESP.ToolsSize = Value
+	end
+})
+
+v67:AddSlider("skeleton_thickness", {
+	Text = "skeleton thickness",
+	Default = _G.Config.Skeleton.Thickness or 1,
+	Min = 0.5,
+	Max = 5,
+	Rounding = 1,
+	Compact = true,
+	Callback = function(Value)
+		_G.Config.Skeleton.Thickness = Value
+	end
+})
+
+v67:AddSlider("tracers_thickness", {
+	Text = "tracer thickness",
+	Default = _G.Config.Tracers.Thickness or 1,
+	Min = 0.5,
+	Max = 5,
+	Rounding = 1,
+	Compact = true,
+	Callback = function(Value)
+		_G.Config.Tracers.Thickness = Value
+	end
+})
+
+v67:AddSlider("chams_transparency", {
+	Text = "chams transparency",
+	Default = _G.Config.Chams.Transparency or 0,
+	Min = 0,
+	Max = 1,
+	Rounding = 2,
+	Compact = true,
+	Callback = function(Value)
+		_G.Config.Chams.Transparency = Value
+	end
+})
+
+-- ============================================================
+-- SHADERS + MOTION BLUR + SMOOTH GAMEPLAY
+-- ============================================================
+local origlight = {}
+local origtechnology = nil
+local shaderobjs = {}
+local shaderDescendantConn = nil
+
+local tweenIn  = TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+local tweenOut = TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.In)
+
+local function savelightoriginals()
+	origlight = {
+		Ambient                  = Lighting.Ambient,
+		OutdoorAmbient           = Lighting.OutdoorAmbient,
+		Brightness               = Lighting.Brightness,
+		ClockTime                = Lighting.ClockTime,
+		FogEnd                   = Lighting.FogEnd,
+		FogStart                 = Lighting.FogStart,
+		FogColor                 = Lighting.FogColor,
+		ShadowSoftness           = Lighting.ShadowSoftness,
+		EnvironmentDiffuseScale  = Lighting.EnvironmentDiffuseScale,
+		EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
+		ExposureCompensation     = Lighting.ExposureCompensation,
+		ColorShift_Bottom        = Lighting.ColorShift_Bottom,
+		ColorShift_Top           = Lighting.ColorShift_Top,
+	}
+	origtechnology = Lighting.Technology
+end
+
+function applyultramodaurashadersminecraft()
+	savelightoriginals()
+
+	pcall(function()
+		Lighting.Technology = Enum.Technology.Future
+	end)
+
+	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	if not atmosphere then
+		atmosphere = Instance.new("Atmosphere")
+		atmosphere.Parent = Lighting
+		table.insert(shaderobjs, atmosphere)
+	end
+
+	atmosphere.Density = 0.30
+	atmosphere.Offset = 0.07
+	atmosphere.Color = Color3.fromRGB(175, 195, 225)
+	atmosphere.Decay = Color3.fromRGB(85, 125, 195)
+	atmosphere.Glare = 0.15
+	atmosphere.Haze = 0.78
+
+	local sky = Lighting:FindFirstChildOfClass("Sky")
+	if not sky then
+		sky = Instance.new("Sky")
+		sky.Parent = Lighting
+		table.insert(shaderobjs, sky)
+	end
+	sky.SunAngularSize = 7.8
+	sky.MoonAngularSize = 9
+
+	local sunRays = Instance.new("SunRaysEffect")
+	sunRays.Name = "QOL_SunRays"
+	sunRays.Intensity = 0.075
+	sunRays.Spread = 0.90
+	sunRays.Parent = Lighting
+	table.insert(shaderobjs, sunRays)
+
+	local bloom = Instance.new("BloomEffect")
+	bloom.Name = "QOL_Bloom"
+	bloom.Intensity = 0.14
+	bloom.Size = 16
+	bloom.Threshold = 1.85
+	bloom.Parent = Lighting
+	table.insert(shaderobjs, bloom)
+
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Name = "QOL_ColorCorrection"
+	cc.Brightness = 0.015
+	cc.Contrast = 0.20
+	cc.Saturation = 0.22
+	cc.TintColor = Color3.fromRGB(255, 249, 238)
+	cc.Parent = Lighting
+	table.insert(shaderobjs, cc)
+
+	local dof = Instance.new("DepthOfFieldEffect")
+	dof.Name = "QOL_DOF"
+	dof.FarIntensity = 0.045
+	dof.NearIntensity = 0.0
+	dof.FocusDistance = 80
+	dof.InFocusRadius = 58
+	dof.Parent = Lighting
+	table.insert(shaderobjs, dof)
+
+	local tweenProps = {}
+	local ls = _G.LightingSettings
+
+	if not ls or not ls.Enabled then
+		tweenProps.Brightness = 2.1
+	end
+	if not qolLightingOverrideActive(ls, "Ambient") then
+		tweenProps.Ambient = Color3.fromRGB(20, 23, 35)
+	end
+	if not qolLightingOverrideActive(ls, "OutdoorAmbient") then
+		tweenProps.OutdoorAmbient = Color3.fromRGB(88, 108, 140)
+	end
+	if not qolLightingOverrideActive(ls, "ShadowSoftness") then
+		tweenProps.ShadowSoftness = 0.20
+	end
+	if not qolLightingOverrideActive(ls, "EnvironmentDiffuseScale") then
+		tweenProps.EnvironmentDiffuseScale = 0.95
+	end
+	if not qolLightingOverrideActive(ls, "EnvironmentSpecularScale") then
+		tweenProps.EnvironmentSpecularScale = 0.98
+	end
+	if not qolLightingOverrideActive(ls, "ColorShiftTop") then
+		tweenProps.ColorShift_Top = Color3.fromRGB(12, 16, 32)
+	end
+	if not qolLightingOverrideActive(ls, "ColorShiftBottom") then
+		tweenProps.ColorShift_Bottom = Color3.fromRGB(6, 10, 25)
+	end
+	tweenProps.ExposureCompensation = 0.18
+
+	TweenService:Create(Lighting, tweenIn, tweenProps):Play()
+
+	task.spawn(function()
+		for _, v in ipairs(Workspace:GetDescendants()) do
+			if v:IsA("BasePart") then
+				pcall(function() v.CastShadow = true end)
+			end
+		end
+	end)
+
+	if shaderDescendantConn then
+		shaderDescendantConn:Disconnect()
+	end
+	shaderDescendantConn = Workspace.DescendantAdded:Connect(function(v)
+		if _G.Features.QOL.Shaders and v:IsA("BasePart") then
+			pcall(function() v.CastShadow = true end)
+		end
+	end)
+end
+
+function removeshaders()
+	if shaderDescendantConn then
+		shaderDescendantConn:Disconnect()
+		shaderDescendantConn = nil
+	end
+
+	for _, obj in ipairs(shaderobjs) do
+		if obj and obj.Parent then
+			obj:Destroy()
+		end
+	end
+	shaderobjs = {}
+
+	pcall(function()
+		if origtechnology then
+			Lighting.Technology = origtechnology
+		end
+	end)
+
+	if next(origlight) then
+		local tweenProps = {}
+		local ls = _G.LightingSettings
+
+		if not ls or not ls.Enabled then
+			tweenProps.Brightness = origlight.Brightness
+		end
+		if not qolLightingOverrideActive(ls, "Ambient") then
+			tweenProps.Ambient = origlight.Ambient
+		end
+		if not qolLightingOverrideActive(ls, "OutdoorAmbient") then
+			tweenProps.OutdoorAmbient = origlight.OutdoorAmbient
+		end
+		if not qolLightingOverrideActive(ls, "ShadowSoftness") then
+			tweenProps.ShadowSoftness = origlight.ShadowSoftness
+		end
+		if not qolLightingOverrideActive(ls, "EnvironmentDiffuseScale") then
+			tweenProps.EnvironmentDiffuseScale = origlight.EnvironmentDiffuseScale
+		end
+		if not qolLightingOverrideActive(ls, "EnvironmentSpecularScale") then
+			tweenProps.EnvironmentSpecularScale = origlight.EnvironmentSpecularScale
+		end
+		if not qolLightingOverrideActive(ls, "ColorShiftTop") then
+			tweenProps.ColorShift_Top = origlight.ColorShift_Top
+		end
+		if not qolLightingOverrideActive(ls, "ColorShiftBottom") then
+			tweenProps.ColorShift_Bottom = origlight.ColorShift_Bottom
+		end
+		tweenProps.ExposureCompensation = origlight.ExposureCompensation
+
+		TweenService:Create(Lighting, tweenOut, tweenProps):Play()
+		origlight = {}
+	end
+end
+
+camera = Workspace.CurrentCamera
+local lastVector = camera.CFrame.LookVector
+local motionBlur = Instance.new("BlurEffect", camera)
+motionBlur.Name = "QOL_MotionBlur"
+motionBlur.Size = 0
+
+Workspace.Changed:Connect(function(property)
+	if property == "CurrentCamera" then
+		camera = Workspace.CurrentCamera
+		if motionBlur and motionBlur.Parent then
+			motionBlur.Parent = camera
+		else
+			motionBlur = Instance.new("BlurEffect", camera)
+			motionBlur.Name = "QOL_MotionBlur"
+			motionBlur.Size = 0
+		end
+		lastVector = camera.CFrame.LookVector
+	end
+end)
+
+RunService.Heartbeat:Connect(function()
+	if not camera then
+		camera = Workspace.CurrentCamera
+	end
+	if not camera then return end
+
+	if not motionBlur or motionBlur.Parent == nil then
+		motionBlur = Instance.new("BlurEffect", camera)
+		motionBlur.Name = "QOL_MotionBlur"
+		motionBlur.Size = 0
+	end
+
+	if _G.Features.QOL.MotionBlur then
+		local magnitude = (camera.CFrame.LookVector - lastVector).Magnitude
+		motionBlur.Size = math.abs(magnitude) * _G.Features.QOL.MotionBlurAmount * _G.Features.QOL.MotionBlurAmplifier / 2
+	else
+		motionBlur.Size = 0
+	end
+
+	lastVector = camera.CFrame.LookVector
+end)
+
+task.spawn(function()
+	local FPS_HISTORY = 30
+	local fpsBuffer = {}
+	local fpsSum = 0
+	local fpsCursor = 1
+
+	for i = 1, FPS_HISTORY do fpsBuffer[i] = 60 end
+	fpsSum = 60 * FPS_HISTORY
+
+	local lastTime = os.clock()
+
+	RunService:BindToRenderStep("QOL_SmoothGameplay", Enum.RenderPriority.Input.Value, function()
+		local now = os.clock()
+		local delta = now - lastTime
+		lastTime = now
+
+		local fps = (delta > 0) and (1 / delta) or 60
+		fpsSum = fpsSum - fpsBuffer[fpsCursor] + fps
+		fpsBuffer[fpsCursor] = fps
+		fpsCursor = (fpsCursor % FPS_HISTORY) + 1
+		local avgFps = fpsSum / FPS_HISTORY
+
+		if _G.Features.QOL.SmoothGameplay then
+			if avgFps < 45 then
+				pcall(task.desynchronize)
+				pcall(task.synchronize)
+			end
+			pcall(function()
+				UserInputService:GetKeysPressed()
+				UserInputService:GetMouseDelta()
+			end)
+		end
+	end)
+
+	Players.PlayerRemoving:Connect(function(p)
+		if p == LocalPlayer then
+			pcall(function() RunService:UnbindFromRenderStep("QOL_SmoothGameplay") end)
+			if _G.Features.QOL.Shaders then removeshaders() end
+		end
+	end)
+end)
+
+qolBox:AddToggle("motion_blur_enabled", {
+	Text = "motion blur",
+	Default = false,
+	Callback = function(Value)
+		_G.Features.QOL.MotionBlur = Value
+		if not Value and motionBlur then
+			motionBlur.Size = 0
+		end
+	end
+})
+
+qolBox:AddSlider("motion_blur_amount", {
+	Text = "blur amount",
+	Default = 8,
+	Min = 1,
+	Max = 20,
+	Compact = true,
+	Rounding = 0,
+	Callback = function(Value)
+		_G.Features.QOL.MotionBlurAmount = Value
+	end
+})
+
+qolBox:AddSlider("motion_blur_amplifier", {
+	Text = "blur amplifier",
+	Default = 2,
+	Min = 1,
+	Max = 10,
+	Compact = true,
+	Rounding = 0,
+	Callback = function(Value)
+		_G.Features.QOL.MotionBlurAmplifier = Value
+	end
+})
+
+qolBox:AddToggle("smooth_gameplay", {
+	Text = "smooth gameplay",
+	Default = false,
+	Callback = function(Value)
+		_G.Features.QOL.SmoothGameplay = Value
+	end
+})
+
+qolBox:AddToggle("shaders_enabled", {
+	Text = "shaders",
+	Default = false,
+	Callback = function(Value)
+		_G.Features.QOL.Shaders = Value
+		if Value then
+			applyultramodaurashadersminecraft()
+		else
+			removeshaders()
+		end
+	end
+}):AddKeyPicker("shaders_key", {
+	Text = "Shaders",
+	Default = "None",
+	NoUI = true,
+	SyncToggleState = false,
+	Mode = "Toggle",
+	Callback = function(Value)
+		_G.Features.QOL.Shaders = Value
+		if Value then
+			applyultramodaurashadersminecraft()
+		else
+			removeshaders()
+		end
+	end
+})
+
+-- ============================================================
+-- SKYBOX
+-- ============================================================
+local SKYBOX_PRESETS = {
+	Default = {
+		SkyboxBk = "rbxasset://textures/sky/gradSky.jpg",
+		SkyboxDn = "rbxasset://textures/sky/gradSky.jpg",
+		SkyboxFt = "rbxasset://textures/sky/gradSky.jpg",
+		SkyboxLf = "rbxasset://textures/sky/gradSky.jpg",
+		SkyboxRt = "rbxasset://textures/sky/gradSky.jpg",
+		SkyboxUp = "rbxasset://textures/sky/gradSky.jpg",
+	},
+	Night = {
+		SkyboxBk = "rbxassetid://12064107",
+		SkyboxDn = "rbxassetid://12064152",
+		SkyboxFt = "rbxassetid://12064121",
+		SkyboxLf = "rbxassetid://12063984",
+		SkyboxRt = "rbxassetid://12064115",
+		SkyboxUp = "rbxassetid://12064131",
+	},
+	Sunset = {
+		SkyboxBk = "rbxassetid://323493360",
+		SkyboxDn = "rbxassetid://323493360",
+		SkyboxFt = "rbxassetid://323493360",
+		SkyboxLf = "rbxassetid://323493360",
+		SkyboxRt = "rbxassetid://323493360",
+		SkyboxUp = "rbxassetid://323493360",
+	},
+	Galaxy = {
+		SkyboxBk = "rbxassetid://159454299",
+		SkyboxDn = "rbxassetid://159454296",
+		SkyboxFt = "rbxassetid://159454293",
+		SkyboxLf = "rbxassetid://159454286",
+		SkyboxRt = "rbxassetid://159454300",
+		SkyboxUp = "rbxassetid://159454288",
+	},
+}
+
+local customSky = nil
+local origSkyBackup = nil
+local skyKeepConn = nil
+
+local function normalizeAssetId(raw)
+	local str = tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if str == "" then return "" end
+	if str:match("^rbxassetid://") or str:match("^rbxasset://") or str:match("^http") then
+		return str
+	end
+	local digits = str:match("%d+")
+	return digits and ("rbxassetid://" .. digits) or str
+end
+
+local function backupOriginalSky()
+	if origSkyBackup then return end
+	local existing = Lighting:FindFirstChildOfClass("Sky")
+	if existing and existing ~= customSky then
+		origSkyBackup = {
+			Parent = existing.Parent,
+			Instance = existing,
+		}
+		existing.Parent = nil
+	end
+end
+
+local function restoreOriginalSky()
+	if skyKeepConn then
+		skyKeepConn:Disconnect()
+		skyKeepConn = nil
+	end
+	if customSky then
+		customSky:Destroy()
+		customSky = nil
+	end
+	if origSkyBackup and origSkyBackup.Instance then
+		pcall(function()
+			origSkyBackup.Instance.Parent = Lighting
+		end)
+		origSkyBackup = nil
+	end
+end
+
+local function applySkybox()
+	local cfg = _G.Features.Skybox
+	if not cfg.Enabled then
+		restoreOriginalSky()
+		return
+	end
+
+	backupOriginalSky()
+
+	if not customSky or not customSky.Parent then
+		customSky = Instance.new("Sky")
+		customSky.Name = "QOL_CustomSkybox"
+		customSky.Parent = Lighting
+	end
+
+	if cfg.Preset == "Custom" then
+		local id = normalizeAssetId(cfg.CustomId)
+		if id ~= "" then
+			customSky.SkyboxBk = id
+			customSky.SkyboxDn = id
+			customSky.SkyboxFt = id
+			customSky.SkyboxLf = id
+			customSky.SkyboxRt = id
+			customSky.SkyboxUp = id
+		end
+	else
+		local preset = SKYBOX_PRESETS[cfg.Preset] or SKYBOX_PRESETS.Night
+		customSky.SkyboxBk = preset.SkyboxBk
+		customSky.SkyboxDn = preset.SkyboxDn
+		customSky.SkyboxFt = preset.SkyboxFt
+		customSky.SkyboxLf = preset.SkyboxLf
+		customSky.SkyboxRt = preset.SkyboxRt
+		customSky.SkyboxUp = preset.SkyboxUp
+	end
+
+	customSky.CelestialBodiesShown = cfg.CelestialBodies ~= false
+	customSky.SunAngularSize = cfg.SunAngularSize or 11
+	customSky.MoonAngularSize = cfg.MoonAngularSize or 11
+
+	if not skyKeepConn then
+		skyKeepConn = Lighting.ChildAdded:Connect(function(child)
+			if _G.Features.Skybox.Enabled and child:IsA("Sky") and child ~= customSky then
+				task.defer(function()
+					if _G.Features.Skybox.Enabled and child.Parent then
+						child:Destroy()
+					end
+				end)
+			end
+		end)
+	end
+end
+
+skyboxBox:AddToggle("skybox_enabled", {
+	Text = "enable",
+	Default = _G.Features.Skybox.Enabled,
+	Callback = function(Value)
+		_G.Features.Skybox.Enabled = Value
+		applySkybox()
+	end
+})
+
+skyboxBox:AddDropdown("skybox_preset", {
+	Text = "preset",
+	Values = { "Default", "Night", "Sunset", "Galaxy", "Custom" },
+	Default = _G.Features.Skybox.Preset,
+	Multi = false,
+	Callback = function(Value)
+		_G.Features.Skybox.Preset = Value
+		if _G.Features.Skybox.Enabled then
+			applySkybox()
+		end
+	end
+})
+
+skyboxBox:AddInput("skybox_custom_id", {
+	Text = "custom asset id",
+	Default = _G.Features.Skybox.CustomId,
+	Placeholder = "예: 159454299",
+	Finished = true,
+	Callback = function(Value)
+		_G.Features.Skybox.CustomId = Value
+		if _G.Features.Skybox.Enabled and _G.Features.Skybox.Preset == "Custom" then
+			applySkybox()
+		end
+	end
+})
+
+skyboxBox:AddToggle("skybox_celestial", {
+	Text = "celestial bodies",
+	Default = _G.Features.Skybox.CelestialBodies,
+	Callback = function(Value)
+		_G.Features.Skybox.CelestialBodies = Value
+		if _G.Features.Skybox.Enabled then
+			applySkybox()
+		end
+	end
+})
+
+skyboxBox:AddSlider("skybox_sun_size", {
+	Text = "sun size",
+	Default = _G.Features.Skybox.SunAngularSize,
+	Min = 1,
+	Max = 45,
+	Rounding = 1,
+	Compact = true,
+	Callback = function(Value)
+		_G.Features.Skybox.SunAngularSize = Value
+		if _G.Features.Skybox.Enabled then
+			applySkybox()
+		end
+	end
+})
+
+skyboxBox:AddSlider("skybox_moon_size", {
+	Text = "moon size",
+	Default = _G.Features.Skybox.MoonAngularSize,
+	Min = 1,
+	Max = 45,
+	Rounding = 1,
+	Compact = true,
+	Callback = function(Value)
+		_G.Features.Skybox.MoonAngularSize = Value
+		if _G.Features.Skybox.Enabled then
+			applySkybox()
+		end
+	end
+})
+
+-- ============================================================
+-- WEATHER
+-- ============================================================
+local weathercfgs = {
+	rain = {
+		enabled = false,
+		color = Color3.fromRGB(255, 255, 255),
+		sizeScale = 1,
+		rate = 100,
+		speed_min = 60, speed_max = 60,
+		size_min = 10, size_max = 10,
+		transparency_min = 0.22, transparency_max = 1,
+		spread = 0,
+		brightness = 1,
+		light_emission = 0.05,
+		glowScale = 0,
+		base_rate = 600,
+		texture = "rbxassetid://1822883048",
+		locked = true,
+		orientation = Enum.ParticleOrientation.FacingCameraWorldUp,
+		light_influence = 0.9,
+		lifetime_min = 0.8, lifetime_max = 0.8,
+	},
+	snow = {
+		enabled = false,
+		color = Color3.fromRGB(255, 255, 255),
+		sizeScale = 1,
+		rate = 100,
+		amount = 100,
+		speed_min = 30, speed_max = 30,
+		size_min = 0.33, size_max = 0.40,
+		transparency_min = 0.74, transparency_max = 1,
+		spread = 0,
+		brightness = 1,
+		light_emission = 0.5,
+		glowScale = 0,
+		base_rate = 1000,
+		texture = "http://www.roblox.com/asset/?id=99851851",
+		locked = false,
+		orientation = Enum.ParticleOrientation.FacingCamera,
+		light_influence = 1,
+		lifetime_min = 4, lifetime_max = 4,
+	},
+	lightrain = {
+		enabled = false,
+		color = Color3.fromRGB(255, 255, 255),
+		sizeScale = 1,
+		rate = 100,
+		speed_min = 30, speed_max = 50,
+		size_min = 0.2, size_max = 0.2,
+		transparency_min = 0, transparency_max = 0,
+		spread = 0,
+		brightness = 2,
+		light_emission = 0.5,
+		glowScale = 0,
+		base_rate = 500,
+		texture = "rbxasset://textures/particles/sparkles_main.dds",
+		locked = true,
+		orientation = Enum.ParticleOrientation.FacingCameraWorldUp,
+		light_influence = 0.3,
+		lifetime_min = 9, lifetime_max = 9,
+	},
+	stars = {
+		enabled = false,
+		color = Color3.fromRGB(255, 255, 255),
+		sizeScale = 1,
+		rate = 100,
+		amount = 100,
+		speed_min = 30, speed_max = 30,
+		size_min = 0.33, size_max = 0.40,
+		transparency_min = 0.74, transparency_max = 1,
+		spread = 0,
+		brightness = 1,
+		light_emission = 0.5,
+		glowScale = 0,
+		base_rate = 1000,
+		texture = "http://www.roblox.com/asset/?id=6822501679",
+		locked = false,
+		orientation = Enum.ParticleOrientation.FacingCamera,
+		light_influence = 1,
+		lifetime_min = 4, lifetime_max = 4,
+	},
+	hearts = {
+		enabled = false,
+		color = Color3.fromRGB(255, 255, 255),
+		sizeScale = 1,
+		rate = 100,
+		amount = 100,
+		speed_min = 30, speed_max = 30,
+		size_min = 0.33, size_max = 0.40,
+		transparency_min = 0.74, transparency_max = 1,
+		spread = 0,
+		brightness = 1,
+		light_emission = 0.5,
+		glowScale = 0,
+		base_rate = 1000,
+		texture = "http://www.roblox.com/asset/?id=36721240",
+		locked = false,
+		orientation = Enum.ParticleOrientation.FacingCamera,
+		light_influence = 1,
+		lifetime_min = 4, lifetime_max = 4,
+	},
+}
+
+local weatherparts = {}
+local weatherparticles = {}
+local activeWeatherCount = 0
+local heightoffset = Vector3.new(0, 20, 0)
+
+local function applyparticle(p, cfg)
+	p.EmissionDirection = Enum.NormalId.Bottom
+	p.LockedToPart = cfg.locked
+	p.Orientation = cfg.orientation
+	p.Texture = cfg.texture
+	p.Speed = NumberRange.new(cfg.speed_min, math.max(cfg.speed_min, cfg.speed_max))
+	p.Lifetime = NumberRange.new(cfg.lifetime_min, math.max(cfg.lifetime_min, cfg.lifetime_max))
+	p.SpreadAngle = Vector2.new(cfg.spread, cfg.spread)
+	p.LightInfluence = cfg.light_influence
+
+	local glow = math.clamp(tonumber(cfg.glowScale) or 0, 0, 5)
+	if glow > 0 then
+		local glowNorm = glow / 5
+		p.Brightness = cfg.brightness * (1 + glow * 1.75)
+		p.LightEmission = math.clamp((cfg.light_emission or 0) + glow * 0.2, 0, 1)
+		p.LightInfluence = math.clamp((cfg.light_influence or 1) * (1 - glowNorm * 0.98), 0, 1)
+	else
+		p.Brightness = cfg.brightness
+		p.LightEmission = cfg.light_emission
+	end
+
+	if cfg.amount then
+		p.Rate = math.clamp(cfg.amount, 1, 1000)
+	else
+		p.Rate = cfg.base_rate * (cfg.rate / 100)
+	end
+
+	p.Size = NumberSequence.new{
+		NumberSequenceKeypoint.new(0, cfg.size_min * (cfg.sizeScale or 1)),
+		NumberSequenceKeypoint.new(1, cfg.size_max * (cfg.sizeScale or 1))
+	}
+	p.Transparency = NumberSequence.new{
+		NumberSequenceKeypoint.new(0, cfg.transparency_max),
+		NumberSequenceKeypoint.new(0.25, cfg.transparency_min),
+		NumberSequenceKeypoint.new(0.75, cfg.transparency_min),
+		NumberSequenceKeypoint.new(1, cfg.transparency_max)
+	}
+	p.Color = ColorSequence.new(cfg.color)
+end
+
+local function buildWeather(key)
+	local cfg = weathercfgs[key]
+	if weatherparts[key] then
+		weatherparts[key]:Destroy()
+		weatherparts[key] = nil
+		weatherparticles[key] = nil
+		activeWeatherCount = activeWeatherCount - 1
+	end
+	local part = Instance.new("Part")
+	part.Size = Vector3.new(40, 1, 85)
+	part.CanCollide = false
+	part.Massless = true
+	part.CastShadow = false
+	part.Transparency = 1
+	part.Anchored = true
+	part.Name = "\0"
+	part.Parent = Workspace
+	weatherparts[key] = part
+
+	local p = Instance.new("ParticleEmitter")
+	applyparticle(p, cfg)
+	p.Parent = part
+	weatherparticles[key] = p
+	activeWeatherCount = activeWeatherCount + 1
+end
+
+local function destroyWeather(key)
+	if weatherparts[key] then
+		weatherparts[key]:Destroy()
+		weatherparts[key] = nil
+		weatherparticles[key] = nil
+		activeWeatherCount = activeWeatherCount - 1
+	end
+end
+
+local function refreshWeather(key)
+	if weatherparticles[key] then
+		applyparticle(weatherparticles[key], weathercfgs[key])
+	end
+end
+
+local function refreshActiveWeather()
+	for key in next, weatherparticles do
+		applyparticle(weatherparticles[key], weathercfgs[key])
+	end
+end
+
+RunService.PostSimulation:Connect(function()
+	if activeWeatherCount == 0 then return end
+	local cam = Workspace.CurrentCamera
+	if not cam then return end
+	local cf = CFrame.new(cam.CFrame.Position + heightoffset)
+	for _, part in next, weatherparts do
+		part.CFrame = cf
+	end
+end)
+
+local sharedCfg = {
+	color = Color3.fromRGB(255, 255, 255),
+	rate = 100,
+	speed_min = 40,
+	speed_max = 60,
+	size_min = 0.33,
+	size_max = 0.40,
+	transparency_min = 0.5,
+	transparency_max = 1,
+	spread = 0,
+	brightness = 1,
+	light_emission = 0.5,
+	glowScale = 0,
+	sizeScale = 1,
+}
+
+local function pushSharedToKey(key)
+	local cfg = weathercfgs[key]
+	cfg.color            = sharedCfg.color
+	cfg.rate             = sharedCfg.rate
+	cfg.speed_min        = sharedCfg.speed_min
+	cfg.speed_max        = sharedCfg.speed_max
+	cfg.size_min         = sharedCfg.size_min
+	cfg.size_max         = sharedCfg.size_max
+	cfg.transparency_min = sharedCfg.transparency_min
+	cfg.transparency_max = sharedCfg.transparency_max
+	cfg.spread           = sharedCfg.spread
+	cfg.brightness       = sharedCfg.brightness
+	cfg.light_emission   = sharedCfg.light_emission
+	cfg.glowScale        = sharedCfg.glowScale
+	cfg.sizeScale        = sharedCfg.sizeScale
+end
+
+local weatherEnabled = false
+local keyMap = {
+	["rain"]       = "rain",
+	["snow"]       = "snow",
+	["light rain"] = "lightrain",
+	["stars"]      = "stars",
+	["hearts"]     = "hearts",
+}
+
+weatherBox:AddToggle("weather_master_enable", {
+	Text = "enable",
+	Default = false,
+	Callback = function(value)
+		weatherEnabled = value
+		if not value then
+			for key in next, weathercfgs do
+				destroyWeather(key)
+			end
+		else
+			local selected = Options.weather_effects and Options.weather_effects.Value or {}
+			for displayName, cfgKey in next, keyMap do
+				if selected[displayName] then
+					weathercfgs[cfgKey].enabled = true
+					buildWeather(cfgKey)
+					pushSharedToKey(cfgKey)
+					refreshWeather(cfgKey)
+				end
+			end
+		end
+	end
+}):AddColorPicker("weather_color", {
+	Default = sharedCfg.color,
+	Title = "color",
+	Callback = function(value)
+		sharedCfg.color = value
+		for key in next, weatherparticles do
+			weathercfgs[key].color = value
+			weatherparticles[key].Color = ColorSequence.new(value)
+		end
+	end
+})
+
+weatherBox:AddDropdown("weather_effects", {
+	Text = "effects",
+	Values = { "rain", "snow", "light rain", "stars", "hearts" },
+	Default = {},
+	Multi = true,
+	Tooltip = "select which weather effects to enable",
+	Callback = function(selected)
+		for displayName, cfgKey in next, keyMap do
+			local active = selected[displayName] == true
+			weathercfgs[cfgKey].enabled = active
+			if active and weatherEnabled then
+				buildWeather(cfgKey)
+				pushSharedToKey(cfgKey)
+				refreshWeather(cfgKey)
+			elseif not active then
+				destroyWeather(cfgKey)
+			end
+		end
+	end
+})
+
+weatherBox:AddSlider("weather_rate", {
+	Text = "rate",
+	Default = sharedCfg.rate,
+	Min = 0,
+	Max = 100,
+	Rounding = 0,
+	Suffix = "%",
+	Compact = true,
+	Callback = function(value)
+		sharedCfg.rate = value
+		for key in next, weatherparticles do
+			weathercfgs[key].rate = value
+			weatherparticles[key].Rate = weathercfgs[key].base_rate * (value / 100)
+		end
+	end
+})
+
+weatherBox:AddSlider("weather_speed_min", {
+	Text = "speed min",
+	Default = sharedCfg.speed_min,
+	Min = 0,
+	Max = 200,
+	Rounding = 1,
+	Compact = true,
+	Callback = function(value)
+		sharedCfg.speed_min = value
+		for key in next, weatherparticles do weathercfgs[key].speed_min = value end
+		refreshActiveWeather()
+	end
+})
+
+weatherBox:AddSlider("weather_speed_max", {
+	Text = "speed max",
+	Default = sharedCfg.speed_max,
+	Min = 0,
+	Max = 200,
+	Rounding = 1,
+	Compact = true,
+	Callback = function(value)
+		sharedCfg.speed_max = value
+		for key in next, weatherparticles do weathercfgs[key].speed_max = value end
+		refreshActiveWeather()
+	end
+})
+
+weatherBox:AddSlider("weather_size_min", {
+	Text = "size min",
+	Default = sharedCfg.size_min,
+	Min = 0.1,
+	Max = 50,
+	Rounding = 2,
+	Compact = true,
+	Callback = function(value)
+		sharedCfg.size_min = value
+		for key in next, weatherparticles do weathercfgs[key].size_min = value end
+		refreshActiveWeather()
+	end
+})
+
+weatherBox:AddSlider("weather_size_max", {
+	Text = "size max",
+	Default = sharedCfg.size_max,
+	Min = 0.1,
+	Max = 50,
+	Rounding = 2,
+	Compact = true,
+	Callback = function(value)
+		sharedCfg.size_max = value
+		for key in next, weatherparticles do weathercfgs[key].size_max = value end
+		refreshActiveWeather()
+	end
+})
+
+weatherBox:AddSlider("weather_opacity_min", {
+	Text = "opacity min",
+	Default = math.floor((1 - sharedCfg.transparency_min) * 100),
+	Min = 0,
+	Max = 100,
+	Rounding = 0,
+	Suffix = "%",
+	Compact = true,
+	Callback = function(value)
+		sharedCfg.transparency_min = 1 - (value / 100)
+		for key in next, weatherparticles do weathercfgs[key].transparency_min = sharedCfg.transparency_min end
+		refreshActiveWeather()
+	end
+})
+
+weatherBox:AddSlider("weather_opacity_max", {
+	Text = "opacity max",
+	Default = math.floor((1 - sharedCfg.transparency_max) * 100),
+	Min = 0,
+	Max = 100,
+	Rounding = 0,
+	Suffix = "%",
+	Compact = true,
+	Callback = function(value)
+		sharedCfg.transparency_max = 1 - (value / 100)
+		for key in next, weatherparticles do weathercfgs[key].transparency_max = sharedCfg.transparency_max end
+		refreshActiveWeather()
+	end
+})
+
+weatherBox:AddSlider("weather_spread", {
+	Text = "spread",
+	Default = 0,
+	Min = 0,
+	Max = 180,
+	Rounding = 0,
+	Suffix = "°",
+	Compact = true,
+	Callback = function(value)
+		sharedCfg.spread = value
+		for key in next, weatherparticles do weathercfgs[key].spread = value end
+		refreshActiveWeather()
+	end
+})
+
+weatherBox:AddSlider("weather_brightness", {
+	Text = "brightness",
+	Default = sharedCfg.brightness * 100,
+	Min = 0,
+	Max = 500,
+	Rounding = 0,
+	Suffix = "%",
+	Compact = true,
+	Callback = function(value)
+		sharedCfg.brightness = value / 100
+		for key in next, weatherparticles do weathercfgs[key].brightness = sharedCfg.brightness end
+		refreshActiveWeather()
+	end
+})
+
+weatherBox:AddSlider("weather_emission", {
+	Text = "light emission",
+	Default = sharedCfg.light_emission * 100,
+	Min = 0,
+	Max = 100,
+	Rounding = 0,
+	Suffix = "%",
+	Compact = true,
+	Callback = function(value)
+		sharedCfg.light_emission = value / 100
+		for key in next, weatherparticles do weathercfgs[key].light_emission = sharedCfg.light_emission end
+		refreshActiveWeather()
+	end
+})
+
+weatherBox:AddSlider("weather_glow", {
+	Text = "glow",
+	Default = sharedCfg.glowScale,
+	Min = 0,
+	Max = 5,
+	Rounding = 2,
+	Suffix = "x",
+	Compact = true,
+	Callback = function(value)
+		sharedCfg.glowScale = value
+		for key in next, weatherparticles do weathercfgs[key].glowScale = value end
+		refreshActiveWeather()
+	end
+})
+
+weatherBox:AddSlider("weather_sizescale", {
+	Text = "particle size",
+	Default = sharedCfg.sizeScale,
+	Min = 0.1,
+	Max = 5,
+	Rounding = 2,
+	Suffix = "x",
+	Compact = true,
+	Callback = function(value)
+		sharedCfg.sizeScale = value
+		for key in next, weatherparticles do weathercfgs[key].sizeScale = value end
+		refreshActiveWeather()
+	end
+})
+
+-- ============================================================
+-- SMOOTH TEXTURES + DARK TEXTURES + TRANSPARENT TEXTURES
+-- ============================================================
+do
+	local oldBlur = Lighting:FindFirstChild("TextureBlur")
+	if oldBlur then
+		oldBlur:Destroy()
+	end
+end
+
+local TARGET_TEXTURE_ASSET_ID = "7658055825"
+local targetTextureOrig = {}
+local targetTextureConn = nil
+
+local function getInstProperty(inst, prop)
+	local ok, value = pcall(function() return inst[prop] end)
+	return ok and value or nil
+end
+
+local function setInstProperty(inst, prop, value)
+	pcall(function() inst[prop] = value end)
+end
+
+local function matchAssetValue(value)
+	if not value then return false end
+	return tostring(value):find(TARGET_TEXTURE_ASSET_ID, 1, true) ~= nil
+end
+
+local function HasTargetTexture(inst)
+	if not inst then return false end
+	if inst:IsA("Texture") then
+		for _, prop in ipairs({"Texture", "ColorMap", "ColorMapContent"}) do
+			if matchAssetValue(getInstProperty(inst, prop)) then return true end
+		end
+	elseif inst:IsA("Decal") then
+		for _, prop in ipairs({"Texture", "TextureId", "TextureContent", "ColorMap", "ColorMapContent"}) do
+			if matchAssetValue(getInstProperty(inst, prop)) then return true end
+		end
+	elseif inst:IsA("SurfaceAppearance") then
+		for _, prop in ipairs({"ColorMap", "Albedo", "ColorMapContent", "NormalMap", "MetalnessMap", "RoughnessMap"}) do
+			if matchAssetValue(getInstProperty(inst, prop)) then return true end
+		end
+	end
+	return false
+end
+
+local function recordTargetTexture(inst)
+	if not inst or targetTextureOrig[inst] or not HasTargetTexture(inst) then return end
+	targetTextureOrig[inst] = {
+		Texture = getInstProperty(inst, "Texture"),
+		TextureId = getInstProperty(inst, "TextureId"),
+		TextureContent = getInstProperty(inst, "TextureContent"),
+		ColorMap = getInstProperty(inst, "ColorMap"),
+		ColorMapContent = getInstProperty(inst, "ColorMapContent"),
+		Albedo = getInstProperty(inst, "Albedo"),
+		NormalMap = getInstProperty(inst, "NormalMap"),
+		MetalnessMap = getInstProperty(inst, "MetalnessMap"),
+		RoughnessMap = getInstProperty(inst, "RoughnessMap"),
+		Transparency = getInstProperty(inst, "Transparency"),
+	}
+end
+
+local function restoreTargetTexture(inst)
+	local orig = targetTextureOrig[inst]
+	if not orig then return end
+	if inst:IsA("Texture") or inst:IsA("Decal") or inst:IsA("SurfaceAppearance") then
+		if orig.Texture ~= nil then setInstProperty(inst, "Texture", orig.Texture) end
+		if orig.TextureId ~= nil then setInstProperty(inst, "TextureId", orig.TextureId) end
+		if orig.TextureContent ~= nil then setInstProperty(inst, "TextureContent", orig.TextureContent) end
+		if orig.ColorMap ~= nil then setInstProperty(inst, "ColorMap", orig.ColorMap) end
+		if orig.ColorMapContent ~= nil then setInstProperty(inst, "ColorMapContent", orig.ColorMapContent) end
+		if orig.Albedo ~= nil then setInstProperty(inst, "Albedo", orig.Albedo) end
+		if orig.NormalMap ~= nil then setInstProperty(inst, "NormalMap", orig.NormalMap) end
+		if orig.MetalnessMap ~= nil then setInstProperty(inst, "MetalnessMap", orig.MetalnessMap) end
+		if orig.RoughnessMap ~= nil then setInstProperty(inst, "RoughnessMap", orig.RoughnessMap) end
+		if orig.Transparency ~= nil then setInstProperty(inst, "Transparency", orig.Transparency) end
+	end
+	targetTextureOrig[inst] = nil
+end
+
+local function restoreAllTargetTextures()
+	for inst in pairs(targetTextureOrig) do
+		restoreTargetTexture(inst)
+	end
+	table.clear(targetTextureOrig)
+end
+
+local function degradeTexture(inst)
+	if not inst or not HasTargetTexture(inst) then return end
+	recordTargetTexture(inst)
+	if inst:IsA("Texture") then
+		setInstProperty(inst, "Transparency", 1)
+		if matchAssetValue(getInstProperty(inst, "Texture")) then setInstProperty(inst, "Texture", "") end
+		if matchAssetValue(getInstProperty(inst, "ColorMap")) then setInstProperty(inst, "ColorMap", "") end
+		if matchAssetValue(getInstProperty(inst, "ColorMapContent")) then setInstProperty(inst, "ColorMapContent", "") end
+	elseif inst:IsA("Decal") then
+		setInstProperty(inst, "Transparency", 1)
+		if matchAssetValue(getInstProperty(inst, "Texture")) then setInstProperty(inst, "Texture", "") end
+		if matchAssetValue(getInstProperty(inst, "TextureId")) then setInstProperty(inst, "TextureId", "") end
+		if matchAssetValue(getInstProperty(inst, "TextureContent")) then setInstProperty(inst, "TextureContent", "") end
+	elseif inst:IsA("SurfaceAppearance") then
+		if matchAssetValue(getInstProperty(inst, "ColorMap")) then setInstProperty(inst, "ColorMap", "") end
+		if matchAssetValue(getInstProperty(inst, "Albedo")) then setInstProperty(inst, "Albedo", "") end
+		if matchAssetValue(getInstProperty(inst, "ColorMapContent")) then setInstProperty(inst, "ColorMapContent", "") end
+		if matchAssetValue(getInstProperty(inst, "NormalMap")) then setInstProperty(inst, "NormalMap", "") end
+		if matchAssetValue(getInstProperty(inst, "MetalnessMap")) then setInstProperty(inst, "MetalnessMap", "") end
+		if matchAssetValue(getInstProperty(inst, "RoughnessMap")) then setInstProperty(inst, "RoughnessMap", "") end
+	end
+end
+
+local function processTargetTexture(inst)
+	if not inst then return end
+	if HasTargetTexture(inst) then degradeTexture(inst) end
+	for _, child in ipairs(inst:GetDescendants()) do
+		if HasTargetTexture(child) then degradeTexture(child) end
+	end
+end
+
+local function startTargetTextureFilter()
+	for _, inst in ipairs(game:GetDescendants()) do
+		if HasTargetTexture(inst) then degradeTexture(inst) end
+	end
+	if targetTextureConn then targetTextureConn:Disconnect() end
+	targetTextureConn = game.DescendantAdded:Connect(function(inst)
+		task.wait(0.1)
+		processTargetTexture(inst)
+	end)
+end
+
+local function stopTargetTextureFilter()
+	if targetTextureConn then
+		targetTextureConn:Disconnect()
+		targetTextureConn = nil
+	end
+	restoreAllTargetTextures()
+end
+
+local function updSmoothTextures()
+	if _G.Features.SmoothTextures.Enabled then
+		startTargetTextureFilter()
+	else
+		stopTargetTextureFilter()
+	end
+end
+
+local function darkenColor(color)
+	if not color then return Color3.new(0.2, 0.2, 0.2) end
+	return Color3.new(color.R * 0.45, color.G * 0.45, color.B * 0.45)
+end
+
+local darkTexOrig = {}
+local darkTexConn = nil
+
+local function applyDarkTexturesToInst(inst)
+	if not inst or not inst:IsA("BasePart") then return end
+	if darkTexOrig[inst] ~= nil then return end
+	darkTexOrig[inst] = inst.Color
+	pcall(function() inst.Color = darkenColor(inst.Color) end)
+end
+
+local function applyDarkTextures()
+	for _, inst in ipairs(Workspace:GetDescendants()) do
+		applyDarkTexturesToInst(inst)
+	end
+	if darkTexConn then darkTexConn:Disconnect() end
+	darkTexConn = Workspace.DescendantAdded:Connect(function(inst)
+		task.defer(function()
+			if _G.Features.WorldTextures.Dark then
+				applyDarkTexturesToInst(inst)
+			end
+		end)
+	end)
+end
+
+local function restoreDarkTextures()
+	if darkTexConn then
+		darkTexConn:Disconnect()
+		darkTexConn = nil
+	end
+	for inst, oldColor in pairs(darkTexOrig) do
+		if inst and inst.Parent then
+			pcall(function() inst.Color = oldColor end)
+		end
+	end
+	table.clear(darkTexOrig)
+end
+
+local function updDarkTextures()
+	if _G.Features.WorldTextures.Dark then
+		applyDarkTextures()
+	else
+		restoreDarkTextures()
+	end
+end
+
+local transparentTexOrig = {}
+local transparentConn = nil
+
+local function isWorldPart(inst)
+	if not inst or not inst:IsA("BasePart") then return false end
+	if inst.Transparency >= 0.95 then return false end
+
+	local mdl = inst:FindFirstAncestorWhichIsA("Model")
+	if mdl then
+		if Players:GetPlayerFromCharacter(mdl) then return false end
+		if mdl:FindFirstChildOfClass("Humanoid") then return false end
+		if mdl.Name:find("Weapon") or mdl.Name:find("Projectile") or mdl.Name:find("Effect") then return false end
+	end
+
+	if inst.Parent and (inst.Parent.Name == "ViewModels" or inst.Parent.Name == "Effects") then return false end
+	if inst:FindFirstAncestor("Camera") then return false end
+
+	return true
+end
+
+local function applyTransparentToInst(inst)
+	if not isWorldPart(inst) then return end
+	if transparentTexOrig[inst] then return end
+	transparentTexOrig[inst] = inst.Transparency
+	local targetTrans = math.clamp(_G.Features.TransparentTextures.Transparency, 0.05, 0.95)
+	pcall(function()
+		inst.Transparency = targetTrans
+	end)
+end
+
+local function refreshAllTransparent()
+	for inst in pairs(transparentTexOrig) do
+		if inst and inst.Parent then
+			local targetTrans = math.clamp(_G.Features.TransparentTextures.Transparency, 0.05, 0.95)
+			pcall(function() inst.Transparency = targetTrans end)
+		end
+	end
+end
+
+local function applyTransparentTextures()
+	for _, inst in ipairs(Workspace:GetDescendants()) do
+		applyTransparentToInst(inst)
+	end
+	if transparentConn then transparentConn:Disconnect() end
+	transparentConn = Workspace.DescendantAdded:Connect(function(inst)
+		task.defer(function()
+			if _G.Features.TransparentTextures.Enabled then
+				applyTransparentToInst(inst)
+			end
+		end)
+	end)
+end
+
+local function restoreTransparentTextures()
+	if transparentConn then
+		transparentConn:Disconnect()
+		transparentConn = nil
+	end
+	for inst, oldTrans in pairs(transparentTexOrig) do
+		if inst and inst.Parent then
+			pcall(function() inst.Transparency = oldTrans end)
+		end
+	end
+	table.clear(transparentTexOrig)
+end
+
+local function updTransparentTextures()
+	if _G.Features.TransparentTextures.Enabled then
+		applyTransparentTextures()
+	else
+		restoreTransparentTextures()
+	end
+end
+
+getgenv().UpdSmoothTextures = updSmoothTextures
+getgenv().UpdDarkTextures = updDarkTextures
+getgenv().UpdTransparentTextures = updTransparentTextures
+
+texturesBox:AddToggle("smooth_textures", {
+	Text = "smooth textures",
+	Default = _G.Features.SmoothTextures.Enabled,
+	Tooltip = "makes map textures smooth (smooth plastic, hides surface detail)",
+	Callback = function(val)
+		_G.Features.SmoothTextures.Enabled = val
+		local fn = getgenv().UpdSmoothTextures
+		if fn then fn() end
+	end
+})
+
+texturesBox:AddToggle("dark_textures", {
+	Text = "dark textures",
+	Default = _G.Features.WorldTextures.Dark,
+	Tooltip = "darkens world parts for a deeper, darker texture look",
+	Callback = function(val)
+		_G.Features.WorldTextures.Dark = val
+		local fn = getgenv().UpdDarkTextures
+		if fn then fn() end
+	end
+})
+
+texturesBox:AddToggle("transparent_textures", {
+	Text = "transparent textures",
+	Default = _G.Features.TransparentTextures.Enabled,
+	Tooltip = "makes world textures semi-transparent",
+	Callback = function(val)
+		_G.Features.TransparentTextures.Enabled = val
+		local fn = getgenv().UpdTransparentTextures
+		if fn then fn() end
+	end
+})
+
+texturesBox:AddSlider("TransparentStrength", {
+	Text = "transparency",
+	Default = _G.Features.TransparentTextures.Transparency,
+	Min = 0.5,
+	Max = 1,
+	Rounding = 2,
+	Compact = true,
+	Callback = function(val)
+		_G.Features.TransparentTextures.Transparency = val
+		if _G.Features.TransparentTextures.Enabled then
+			refreshAllTransparent()
+		end
+	end
+})
+
+-- ============================================================
+-- CROSSHAIR + TOUCH POINT MOVE
+-- ============================================================
+local visualState = {
+	time = 0,
+	rotationProgress = 0,
+	currentRotationSpeed = 0.8,
+	smoothedRotation = 5,
+	lines = {
+		top = {Size = UDim2.new(0, 3, 0, 25), Position = UDim2.new(0.5, -1.5, 0, 0), Color = Color3.new(1,1,1)},
+		bottom = {Size = UDim2.new(0, 3, 0, 25), Position = UDim2.new(0.5, -1.5, 1, -25), Color = Color3.new(1,1,1)},
+		left = {Size = UDim2.new(0, 25, 0, 3), Position = UDim2.new(0, 0, 0.5, -1.5), Color = Color3.new(1,1,1)},
+		right = {Size = UDim2.new(0, 25, 0, 3), Position = UDim2.new(1, -25, 0.5, -1.5), Color = Color3.new(1,1,1)},
+	},
+	text = {
+		Text = "Sangwon.Win",
+		Position = UDim2.new(0, 0, 0, 0),
+		Color = Color3.new(1,1,1),
+		Font = Enum.Font.Arcade,
+		TextScaled = true,
+	}
+}
+
+local screenGui
+local aimContainer
+local topLine, bottomLine, leftLine, rightLine
+local textLabel
+
+local lineThickness = 3
+local baseRotationSpeed = 0.8
+local pulseSpeed = 2.5
+local minLength = -10
+local maxLength = -30
+
+local time = 0
+local rotationProgress = 0
+local currentRotationSpeed = baseRotationSpeed
+local smoothedRotation = 5
+
+local touchOffset = Vector2.zero
+local maxTouchOffset = Vector2.new(90, 45)
+local touchSensitivity = 0.45
+local returnSpeed = 7
+local activeCameraTouch = nil
+local lastCameraLook = nil
+
+local function getScreenCenter()
+	local cam = Workspace.CurrentCamera
+	if cam and cam.ViewportSize.X > 0 and cam.ViewportSize.Y > 0 then
+		return cam.ViewportSize * 0.5
+	end
+	return Vector2.new(mouse.ViewSizeX * 0.5, mouse.ViewSizeY * 0.5)
+end
+
+local function createLine(parent, size, position, color)
+	local frame = Instance.new("Frame")
+	frame.Size = size
+	frame.Position = position
+	frame.BackgroundColor3 = color
+	frame.BorderSizePixel = 0
+	frame.ZIndex = 5
+	frame.Parent = parent
+
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Color = Color3.new(0,0,0)
+	stroke.Thickness = 1
+	stroke.Parent = frame
+
+	return frame
+end
+
+local function createTextLabel(parent, text, position, color, font, scaled)
+	local label = Instance.new("TextLabel")
+	label.Text = text
+	label.Position = position
+	label.TextColor3 = color
+	label.Font = font
+	label.TextScaled = scaled
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(0, 150, 0, 23)
+	label.AnchorPoint = Vector2.new(0.5, 0)
+	label.ZIndex = 10
+	label.Parent = parent
+
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	stroke.Color = Color3.new(0,0,0)
+	stroke.Thickness = 1
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
+	stroke.Parent = label
+
+	return label
+end
+
+local function clearGui()
+	if screenGui then
+		screenGui:Destroy()
+		screenGui = nil
+	end
+end
+
+local function createGui()
+	clearGui()
+
+	screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "AimSightGUI"
+	screenGui.ResetOnSpawn = false
+	screenGui.IgnoreGuiInset = true
+	screenGui.Enabled = crosshairSettings.Enabled
+	screenGui.Parent = player:WaitForChild("PlayerGui")
+
+	aimContainer = Instance.new("Frame")
+	aimContainer.BackgroundTransparency = 1
+	aimContainer.Size = UDim2.new(0, 25, 0, 25)
+	aimContainer.AnchorPoint = Vector2.new(0.5, 0.5)
+	aimContainer.Parent = screenGui
+
+	topLine = createLine(aimContainer, visualState.lines.top.Size, visualState.lines.top.Position, visualState.lines.top.Color)
+	bottomLine = createLine(aimContainer, visualState.lines.bottom.Size, visualState.lines.bottom.Position, visualState.lines.bottom.Color)
+	leftLine = createLine(aimContainer, visualState.lines.left.Size, visualState.lines.left.Position, visualState.lines.left.Color)
+	rightLine = createLine(aimContainer, visualState.lines.right.Size, visualState.lines.right.Position, visualState.lines.right.Color)
+
+	textLabel = createTextLabel(screenGui, visualState.text.Text, visualState.text.Position, visualState.text.Color, visualState.text.Font, visualState.text.TextScaled)
+end
+
+local function saveVisualState()
+	if not (topLine and bottomLine and leftLine and rightLine and textLabel) then
+		return
+	end
+
+	visualState.time = time
+	visualState.rotationProgress = rotationProgress
+	visualState.currentRotationSpeed = currentRotationSpeed
+	visualState.smoothedRotation = smoothedRotation
+
+	visualState.lines.top.Size = topLine.Size
+	visualState.lines.top.Position = topLine.Position
+	visualState.lines.top.Color = topLine.BackgroundColor3
+
+	visualState.lines.bottom.Size = bottomLine.Size
+	visualState.lines.bottom.Position = bottomLine.Position
+	visualState.lines.bottom.Color = bottomLine.BackgroundColor3
+
+	visualState.lines.left.Size = leftLine.Size
+	visualState.lines.left.Position = leftLine.Position
+	visualState.lines.left.Color = leftLine.BackgroundColor3
+
+	visualState.lines.right.Size = rightLine.Size
+	visualState.lines.right.Position = rightLine.Position
+	visualState.lines.right.Color = rightLine.BackgroundColor3
+
+	visualState.text.Text = textLabel.Text
+	visualState.text.Position = textLabel.Position
+	visualState.text.Color = textLabel.TextColor3
+	visualState.text.Font = textLabel.Font
+	visualState.text.TextScaled = textLabel.TextScaled
+end
+
+local function restoreVisualState()
+	if not (topLine and bottomLine and leftLine and rightLine and textLabel) then
+		return
+	end
+
+	time = visualState.time or 0
+	rotationProgress = visualState.rotationProgress or 0
+	currentRotationSpeed = visualState.currentRotationSpeed or baseRotationSpeed
+	smoothedRotation = visualState.smoothedRotation or 5
+
+	topLine.Size = visualState.lines.top.Size or topLine.Size
+	topLine.Position = visualState.lines.top.Position or topLine.Position
+	topLine.BackgroundColor3 = visualState.lines.top.Color or topLine.BackgroundColor3
+
+	bottomLine.Size = visualState.lines.bottom.Size or bottomLine.Size
+	bottomLine.Position = visualState.lines.bottom.Position or bottomLine.Position
+	bottomLine.BackgroundColor3 = visualState.lines.bottom.Color or bottomLine.BackgroundColor3
+
+	leftLine.Size = visualState.lines.left.Size or leftLine.Size
+	leftLine.Position = visualState.lines.left.Position or leftLine.Position
+	leftLine.BackgroundColor3 = visualState.lines.left.Color or leftLine.BackgroundColor3
+
+	rightLine.Size = visualState.lines.right.Size or rightLine.Size
+	rightLine.Position = visualState.lines.right.Position or rightLine.Position
+	rightLine.BackgroundColor3 = visualState.lines.right.Color or rightLine.BackgroundColor3
+
+	textLabel.Text = visualState.text.Text or textLabel.Text
+	textLabel.Position = visualState.text.Position or textLabel.Position
+	textLabel.TextColor3 = visualState.text.Color or textLabel.TextColor3
+	textLabel.Font = visualState.text.Font or textLabel.Font
+	textLabel.TextScaled = visualState.text.TextScaled or textLabel.TextScaled
+end
+
+local function getRainbowColor(t)
+	local r = math.sin(t * 0.6) * 0.5 + 0.5
+	local g = math.sin(t * 0.6 + 2) * 0.5 + 0.5
+	local b = math.sin(t * 0.6 + 4) * 0.5 + 0.5
+	return Color3.new(r, g, b)
+end
+
+local function calculateRotationSpeed(progress)
+	local slowdownStart = 0.6
+	local slowdownDuration = 0.35
+	local minSlowdownSpeed = 0.3
+	local baseRotationSpeedLocal = baseRotationSpeed
+
+	if progress >= slowdownStart then
+		local slowdownProgress = (progress - slowdownStart) / slowdownDuration
+		local easedProgress = slowdownProgress * slowdownProgress
+		local slowdownFactor = 1 - (easedProgress * (1 - minSlowdownSpeed))
+		return baseRotationSpeedLocal * math.max(slowdownFactor, minSlowdownSpeed)
+	else
+		return baseRotationSpeedLocal
+	end
+end
+
+local function smoothRotation(currentRot, targetRot, smoothing)
+	return currentRot + (targetRot - currentRot) * smoothing
+end
+
+local function smoothPulse(t, speed)
+	local rawPulse = math.sin(t * speed) * 0.5 + 0.5
+	return rawPulse * rawPulse
+end
+
+-- Visuals UI 컨트롤 (Auto Equip / Hitbox / Crosshair)
+AutoEquipGroup:AddDropdown("AutoEquipMode", {
+	Values = { "Off", "Knife", "Revolver" },
+	Default = 1,
+	Multi = false,
+	Text = "Weapon Mode",
+	Callback = function(Value)
+		equipSettings.Mode = Value
+		task.defer(tryEquipByMode)
+	end
+})
+
+HitboxGroup:AddToggle("HitboxEnabled", {
+	Text = "Hitbox Expander",
+	Default = false,
+	Callback = function(Value)
+		hitboxEnabled = Value
+		if not hitboxEnabled then
+			restoreAll()
+		end
+	end
+})
+
+HitboxGroup:AddSlider("HitboxSize", {
+	Text = "Hitbox Size",
+	Default = 8,
+	Min = 2,
+	Max = 30,
+	Rounding = 0,
+	Callback = function(Value)
+		hitboxSize = Value
+	end
+})
+
+HitboxGroup:AddToggle("HitboxShowBox", {
+	Text = "Show Box",
+	Default = true,
+	Callback = function(Value)
+		showBox = Value
+	end
+})
+
+CrosshairGroup:AddToggle("CrosshairEnabled", {
+	Text = "Crosshair",
+	Default = true,
+	Callback = function(Value)
+		crosshairSettings.Enabled = Value
+		if screenGui then
+			screenGui.Enabled = Value
+		end
+	end
+}):AddColorPicker("CrosshairColor", {
+	Default = Color3.new(1, 1, 1),
+	Title = "Crosshair Color",
+	Callback = function(Value)
+		crosshairSettings.CrosshairColor = Value
+	end
+})
+
+CrosshairGroup:AddToggle("CrosshairRainbow", {
+	Text = "Crosshair Rainbow",
+	Default = true,
+	Callback = function(Value)
+		crosshairSettings.CrosshairRainbow = Value
+	end
+})
+
+CrosshairGroup:AddLabel("Text Color"):AddColorPicker("TextColor", {
+	Default = Color3.new(1, 1, 1),
+	Title = "Text Color",
+	Callback = function(Value)
+		crosshairSettings.TextColor = Value
+	end
+})
+
+CrosshairGroup:AddToggle("TextRainbow", {
+	Text = "Text Rainbow",
+	Default = true,
+	Callback = function(Value)
+		crosshairSettings.TextRainbow = Value
+	end
+})
+
+CrosshairGroup:AddToggle("TouchPointMove", {
+	Text = "Touch Point Move",
+	Default = true,
+	Callback = function(Value)
+		crosshairSettings.TouchPointMove = Value
+		if not Value then
+			touchOffset = Vector2.zero
+		end
+	end
+})
+
+-- Touch Point Move 입력 처리
+UserInputService.TouchStarted:Connect(function(input, gameProcessed)
+	if gameProcessed or not crosshairSettings.TouchPointMove then return end
+	local center = getScreenCenter()
+	if input.Position.X >= center.X * 0.75 and activeCameraTouch == nil then
+		activeCameraTouch = input
+	end
+end)
+
+UserInputService.TouchMoved:Connect(function(input, gameProcessed)
+	if gameProcessed or not crosshairSettings.TouchPointMove then return end
+	if input == activeCameraTouch then
+		local delta = input.Delta
+		touchOffset = Vector2.new(
+			math.clamp(touchOffset.X + delta.X * touchSensitivity, -maxTouchOffset.X, maxTouchOffset.X),
+			math.clamp(touchOffset.Y + delta.Y * touchSensitivity, -maxTouchOffset.Y, maxTouchOffset.Y)
+		)
+	end
+end)
+
+local function releaseTouch(input)
+	if input == activeCameraTouch then
+		activeCameraTouch = nil
+	end
+end
+
+UserInputService.TouchEnded:Connect(releaseTouch)
+
+local function onCharacterAdded(character)
+	createGui()
+	restoreVisualState()
+
+	local humanoid = character:WaitForChild("Humanoid")
+	humanoid.Died:Connect(function()
+		saveVisualState()
+	end)
+end
+
+player.CharacterAdded:Connect(onCharacterAdded)
+
+if player.Character then
+	onCharacterAdded(player.Character)
+end
+
+RunService.RenderStepped:Connect(function(deltaTime)
+	if not (aimContainer and topLine and bottomLine and leftLine and rightLine and textLabel) then
+		return
+	end
+
+	if screenGui then
+		screenGui.Enabled = crosshairSettings.Enabled
+	end
+	if not crosshairSettings.Enabled then
+		return
+	end
+
+	time = time + deltaTime
+
+	camera = Workspace.CurrentCamera
+	if crosshairSettings.TouchPointMove then
+		if camera then
+			local look = camera.CFrame.LookVector
+			if lastCameraLook then
+				local yawDelta = look:Cross(lastCameraLook).Y
+				local pitchDelta = look.Y - lastCameraLook.Y
+				touchOffset = Vector2.new(
+					math.clamp(touchOffset.X + yawDelta * 320, -maxTouchOffset.X, maxTouchOffset.X),
+					math.clamp(touchOffset.Y + pitchDelta * 220, -maxTouchOffset.Y, maxTouchOffset.Y)
+				)
+			end
+			lastCameraLook = look
+		end
+
+		if activeCameraTouch == nil then
+			local alpha = math.clamp(deltaTime * returnSpeed, 0, 1)
+			touchOffset = touchOffset:Lerp(Vector2.zero, alpha)
+		end
+	else
+		touchOffset = Vector2.zero
+		lastCameraLook = camera and camera.CFrame.LookVector or nil
+	end
+
+	local center = getScreenCenter()
+	aimContainer.Position = UDim2.new(0, center.X, 0, center.Y)
+	textLabel.Position = UDim2.new(0, center.X + touchOffset.X, 0, center.Y + 50 + touchOffset.Y)
+
+	rotationProgress = (rotationProgress + currentRotationSpeed * deltaTime) % 1
+	currentRotationSpeed = calculateRotationSpeed(rotationProgress)
+
+	local targetRotation = rotationProgress * 360
+	smoothedRotation = smoothRotation(smoothedRotation, targetRotation, 1)
+	aimContainer.Rotation = smoothedRotation
+
+	local pulse = smoothPulse(time, pulseSpeed)
+	local currentLength = minLength + (maxLength - minLength) * pulse
+
+	topLine.Size = UDim2.new(0, lineThickness, 0, currentLength)
+	bottomLine.Size = UDim2.new(0, lineThickness, 0, currentLength)
+	leftLine.Size = UDim2.new(0, currentLength, 0, lineThickness)
+	rightLine.Size = UDim2.new(0, currentLength, 0, lineThickness)
+
+	topLine.Position = UDim2.new(0.5, -lineThickness / 2, 0, 0)
+	bottomLine.Position = UDim2.new(0.5, -lineThickness / 2, 1, -currentLength)
+	leftLine.Position = UDim2.new(0, 0, 0.5, -lineThickness / 2)
+	rightLine.Position = UDim2.new(1, -currentLength, 0.5, -lineThickness / 2)
+
+	local rainbowColor = getRainbowColor(time)
+	local crosshairColor = crosshairSettings.CrosshairRainbow and rainbowColor or crosshairSettings.CrosshairColor
+	local textColor = crosshairSettings.TextRainbow and rainbowColor or crosshairSettings.TextColor
+
+	topLine.BackgroundColor3 = crosshairColor
+	bottomLine.BackgroundColor3 = crosshairColor
+	leftLine.BackgroundColor3 = crosshairColor
+	rightLine.BackgroundColor3 = crosshairColor
+
+	textLabel.TextColor3 = textColor
+end)
+
+local function syncSettingsFromUI()
+	if Toggles.CrosshairEnabled then crosshairSettings.Enabled = Toggles.CrosshairEnabled.Value end
+	if Toggles.CrosshairRainbow then crosshairSettings.CrosshairRainbow = Toggles.CrosshairRainbow.Value end
+	if Toggles.TextRainbow then crosshairSettings.TextRainbow = Toggles.TextRainbow.Value end
+	if Toggles.TouchPointMove then crosshairSettings.TouchPointMove = Toggles.TouchPointMove.Value end
+	if Options.CrosshairColor then crosshairSettings.CrosshairColor = Options.CrosshairColor.Value end
+	if Options.TextColor then crosshairSettings.TextColor = Options.TextColor.Value end
+	if Options.AutoEquipMode then equipSettings.Mode = Options.AutoEquipMode.Value end
+
+	if Toggles.HitboxEnabled then hitboxEnabled = Toggles.HitboxEnabled.Value end
+	if Options.HitboxSize then hitboxSize = Options.HitboxSize.Value end
+	if Toggles.HitboxShowBox then showBox = Options.HitboxShowBox.Value end
+	if not hitboxEnabled then restoreAll() end
+
+	if Toggles.box_enabled then ConfigBox.MasterEnabled = Toggles.box_enabled.Value end
+	if Toggles.box_enabled2 then ConfigBox.Enable = Toggles.box_enabled2.Value end
+	if Toggles.box_filled then _G.Config.Filled.Enable = Toggles.box_filled.Value end
+	if Toggles.box_filled_animated then _G.Config.Filled.Animated = Toggles.box_filled_animated.Value end
+	if Toggles.box_glow then _G.Config.Glow.Enable = Toggles.box_glow.Value end
+	if Toggles.healthbar and ConfigBox.Healthbar then ConfigBox.Healthbar.Enable = Toggles.healthbar.Value end
+	if Toggles.textesp then _G.Config.TextESP.Names = Toggles.textesp.Value end
+	if Toggles.textesp_distance then _G.Config.TextESP.Distance = Toggles.textesp_distance.Value end
+	if Toggles.textesp_tools then _G.Config.TextESP.Tools = Toggles.textesp_tools.Value end
+	if Toggles.skeleton then _G.Config.Skeleton.Enable = Toggles.skeleton.Value end
+	if Toggles.tracers then _G.Config.Tracers.Enable = Toggles.tracers.Value end
+	if Toggles.chams then _G.Config.Chams.Enable = Toggles.chams.Value end
+
+	if Toggles.motion_blur_enabled then _G.Features.QOL.MotionBlur = Toggles.motion_blur_enabled.Value end
+	if Options.motion_blur_amount then _G.Features.QOL.MotionBlurAmount = Options.motion_blur_amount.Value end
+	if Options.motion_blur_amplifier then _G.Features.QOL.MotionBlurAmplifier = Options.motion_blur_amplifier.Value end
+	if Toggles.smooth_gameplay then _G.Features.QOL.SmoothGameplay = Toggles.smooth_gameplay.Value end
+
+	if Toggles.shaders_enabled then
+		_G.Features.QOL.Shaders = Toggles.shaders_enabled.Value
+		if _G.Features.QOL.Shaders then applyultramodaurashadersminecraft() else removeshaders() end
+	end
+
+	if Toggles.skybox_enabled then _G.Features.Skybox.Enabled = Toggles.skybox_enabled.Value end
+	if Options.skybox_preset then _G.Features.Skybox.Preset = Options.skybox_preset.Value end
+	if Options.skybox_custom_id then _G.Features.Skybox.CustomId = Options.skybox_custom_id.Value end
+	if Toggles.skybox_celestial then _G.Features.Skybox.CelestialBodies = Toggles.skybox_celestial.Value end
+	if Options.skybox_sun_size then _G.Features.Skybox.SunAngularSize = Options.skybox_sun_size.Value end
+	if Options.skybox_moon_size then _G.Features.Skybox.MoonAngularSize = Options.skybox_moon_size.Value end
+	applySkybox()
+
+	if Toggles.weather_master_enable then weatherEnabled = Toggles.weather_master_enable.Value end
+	if Options.weather_color then sharedCfg.color = Options.weather_color.Value end
+	if Toggles.smooth_textures then
+		_G.Features.SmoothTextures.Enabled = Toggles.smooth_textures.Value
+		updSmoothTextures()
+	end
+	if Toggles.dark_textures then
+		_G.Features.WorldTextures.Dark = Toggles.dark_textures.Value
+		updDarkTextures()
+	end
+	if Toggles.transparent_textures then
+		_G.Features.TransparentTextures.Enabled = Toggles.transparent_textures.Value
+		updTransparentTextures()
+	end
+	if Options.TransparentStrength then
+		_G.Features.TransparentTextures.Transparency = Options.TransparentStrength.Value
+	end
+
+	if screenGui then
+		screenGui.Enabled = crosshairSettings.Enabled
+	end
+	task.defer(tryEquipByMode)
+end
+
+-- 재실행 / Unload 대비 정리 함수
+getgenv().CleanupHitboxUI = function()
+	hitboxEnabled = false
+	ConfigBox.MasterEnabled = false
+	if hitboxLoopConn then
+		hitboxLoopConn:Disconnect()
+	end
+	pcall(function()
+		RunService:UnbindFromRenderStep(ESP_RENDER_BIND)
+	end)
+	if espFallbackConn then
+		espFallbackConn:Disconnect()
+		espFallbackConn = nil
+	end
+	for plr in pairs(ESPObjects) do
+		RemoveBox(plr)
+	end
+	if espgui then
+		espgui:Destroy()
+	end
+	restoreAll()
+	removeshaders()
+	restoreOriginalSky()
+	for key in next, weathercfgs do
+		destroyWeather(key)
+	end
+	stopTargetTextureFilter()
+	restoreDarkTextures()
+	restoreTransparentTextures()
+	clearGui()
+end
+
+-- UI Settings 탭 설정
+local MenuGroup = Tabs["UI Settings"]:AddLeftGroupbox("Menu")
+MenuGroup:AddButton("Unload", function()
+	getgenv().CleanupHitboxUI()
+	Library:Unload()
+end)
+MenuGroup:AddLabel("Menu bind"):AddKeyPicker("MenuKeybind", { Default = "RightShift", NoUI = true, Text = "Menu keybind" })
+Library.ToggleKeybind = Options.MenuKeybind
+
+ThemeManager:SetLibrary(Library)
+SaveManager:SetLibrary(Library)
+
+ThemeManager:SetFolder("SangwonWin")
+SaveManager:SetFolder("SangwonWin/Crosshair")
+
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes({ "MenuKeybind" })
+
+SaveManager:BuildConfigSection(Tabs["UI Settings"])
+ThemeManager:ApplyToTab(Tabs["UI Settings"])
+
+SaveManager:LoadAutoloadConfig()
+task.defer(syncSettingsFromUI)
